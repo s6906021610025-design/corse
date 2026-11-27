@@ -1,0 +1,186 @@
+{% extends 'base.html' %}
+{% block title %}กล่องคอมเมนต์สำหรับเจ้าของเว็บ - สมุดเรียน{% endblock %}
+{% block content %}
+
+<div class="head" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+  <div>
+    <h1>🔒 กล่องคอมเมนต์ (เฉพาะเจ้าของเว็บ)</h1>
+    <p>อ่านคำแนะนำ ข้อติชม และช่องทางติดต่อกลับทั้งหมดที่ผู้ใช้ส่งเข้ามา</p>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+    <button type="button" id="btn-notify-perm" class="btn ghost sm" onclick="enableBrowserNotify()" style="display:none;">
+      🔔 เปิดแจ้งเตือนบนเบราว์เซอร์
+    </button>
+    <a href="{{ url_for('main.feedback') }}" class="btn">← กลับหน้าส่งฟีดแบ็ก</a>
+  </div>
+</div>
+
+<!-- แบนเนอร์แจ้งเตือนเมื่อมีคอมเมนต์ใหม่ -->
+<div id="new-fb-banner" class="note ok" style="display:none;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-left:4px solid var(--blue);">
+  <div>
+    🔔 <b id="new-fb-text">มีคอมเมนต์ใหม่เข้ามา!</b>
+    <span class="muted small" style="margin-left:6px;">(รายการใหม่ถูกไฮไลต์ไว้ด้านล่างแล้ว)</span>
+  </div>
+  <button type="button" class="btn pri sm" onclick="markAllFeedbackRead()">✓ รับทราบ / อ่านแล้วทั้งหมด</button>
+</div>
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+    {% for category, message in messages %}
+      {% set note_cls = 'err' if category in ('err', 'danger') else 'ok' %}
+      <div class="note {{ note_cls }}" role="status">{{ message }}</div>
+    {% endfor %}
+  {% endif %}
+{% endwith %}
+
+<section class="sec" style="padding-top:6px;">
+  <div class="stat">
+    <div>
+      <span>💬 คอมเมนต์ทั้งหมด</span>
+      <b>{{ total }} รายการ</b>
+    </div>
+    <div>
+      <span>⭐ คะแนนเฉลี่ย</span>
+      <b>{{ avg_rating }} / 5.0</b>
+    </div>
+    <div>
+      <span>🆕 คอมเมนต์ใหม่</span>
+      <b id="new-fb-stat" style="color:var(--blue);">0 รายการ</b>
+    </div>
+    <div>
+      <span>🛡️ สิทธิ์การเข้าถึง</span>
+      <b style="font-size:16px;margin-top:8px;color:var(--green);">เจ้าของเว็บเท่านั้น</b>
+    </div>
+  </div>
+</section>
+
+<section class="sec">
+  {% if feedbacks %}
+    <div class="sheet" style="padding:10px 18px;">
+      {% for fb in feedbacks %}
+      <div class="li fb-item" data-fb-id="{{ fb.id }}" style="align-items:flex-start;gap:14px;border-radius:12px;transition:all .2s ease;">
+        <div class="grow">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="tag fb-new-badge" style="display:none;background:var(--blue);color:#fff;font-weight:600;">🆕 ใหม่</span>
+            <span class="tag mark">{{ '★' * (fb.rating or 5) }} ({{ fb.rating }}/5)</span>
+            <span class="tag">{{ fb.user_email or ('ผู้ใช้งานทั่วไป #' ~ (fb.user_id or 'ไม่ระบุ')) }}</span>
+            {% if fb.created_at %}
+              <span class="muted small">🕒 {{ fb.created_at }}</span>
+            {% endif %}
+          </div>
+
+          <div style="margin-top:8px;white-space:pre-line;color:var(--ink);font-size:14.5px;">{{ fb.comment }}</div>
+
+          {% if fb.contact_info %}
+            <div class="muted small" style="margin-top:6px;">
+              📞 ช่องทางติดต่อกลับ: <b>{{ fb.contact_info }}</b>
+            </div>
+          {% endif %}
+        </div>
+
+        <form method="post" action="{{ url_for('main.feedback_delete', fid=fb.id) }}" style="margin:0;">
+          <input type="hidden" name="_t" value="{{ csrf }}">
+          <button type="submit" class="btn del sm" onclick="return confirm('ยืนยันลบความคิดเห็นนี้ใช่ไหมครับ?')">ลบ</button>
+        </form>
+      </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="sheet" style="text-align:center;padding:28px;">
+      <p class="muted" style="margin:0;">ยังไม่มีความคิดเห็นเข้ามาในระบบครับ</p>
+    </div>
+  {% endif %}
+</section>
+
+<style>
+  .fb-item.is-new {
+    background: var(--blue-soft, rgba(124, 58, 237, 0.08));
+    border-left: 4px solid var(--blue, #7c3aed);
+    padding-left: 14px;
+    padding-right: 14px;
+    margin: 6px 0;
+  }
+</style>
+
+<script>
+  const SEEN_KEY = 'cf_admin_last_seen_fb_id';
+  let maxFbId = 0;
+
+  function checkNewFeedbacks() {
+    const items = document.querySelectorAll('.fb-item');
+    if (!items.length) return;
+
+    const lastSeenId = parseInt(localStorage.getItem(SEEN_KEY) || '0', 10);
+    let newCount = 0;
+
+    items.forEach(el => {
+      const id = parseInt(el.dataset.fbId || '0', 10);
+      if (id > maxFbId) maxFbId = id;
+
+      if (id > lastSeenId) {
+        newCount++;
+        el.classList.add('is-new');
+        const badge = el.querySelector('.fb-new-badge');
+        if (badge) badge.style.display = 'inline-flex';
+      }
+    });
+
+    const statEl = document.getElementById('new-fb-stat');
+    const bannerEl = document.getElementById('new-fb-banner');
+    const textEl = document.getElementById('new-fb-text');
+
+    if (statEl) statEl.textContent = `${newCount} รายการ`;
+
+    if (newCount > 0) {
+      if (bannerEl) bannerEl.style.display = 'flex';
+      if (textEl) textEl.textContent = `มีคอมเมนต์ใหม่เข้ามา ${newCount} รายการ!`;
+      document.title = `(${newCount}) กล่องคอมเมนต์ - สมุดเรียน`;
+
+      // แจ้งเตือนผ่าน Browser Notification หากได้รับอนุญาตแล้ว
+      if ('Notification' in window && Notification.permission === 'granted' && sessionStorage.getItem('cf_notified_id') != maxFbId) {
+        new Notification('Course Flow: มีคอมเมนต์ใหม่!', {
+          body: `มีข้อความแนะนำเข้ามาใหม่ ${newCount} รายการ คลิกเพื่อตรวจสอบ`
+        });
+        sessionStorage.setItem('cf_notified_id', maxFbId);
+      }
+    }
+  }
+
+  function markAllFeedbackRead() {
+    if (maxFbId > 0) {
+      localStorage.setItem(SEEN_KEY, String(maxFbId));
+    }
+    document.querySelectorAll('.fb-item.is-new').forEach(el => {
+      el.classList.remove('is-new');
+      const badge = el.querySelector('.fb-new-badge');
+      if (badge) badge.style.display = 'none';
+    });
+    const bannerEl = document.getElementById('new-fb-banner');
+    const statEl = document.getElementById('new-fb-stat');
+    if (bannerEl) bannerEl.style.display = 'none';
+    if (statEl) statEl.textContent = '0 รายการ';
+    document.title = 'กล่องคอมเมนต์สำหรับเจ้าของเว็บ - สมุดเรียน';
+  }
+
+  function enableBrowserNotify() {
+    if (!('Notification' in window)) return alert('เบราว์เซอร์นี้ไม่รองรับการแจ้งเตือนครับ');
+    Notification.requestPermission().then(perm => {
+      if (perm === 'granted') {
+        document.getElementById('btn-notify-perm').style.display = 'none';
+        new Notification('Course Flow', { body: 'เปิดรับการแจ้งเตือนคอมเมนต์ใหม่เรียบร้อยแล้ว ✨' });
+      }
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    checkNewFeedbacks();
+    if ('Notification' in window && Notification.permission === 'default') {
+      const btn = document.getElementById('btn-notify-perm');
+      if (btn) btn.style.display = 'inline-flex';
+    }
+    // รีเฟรชเช็กคอมเมนต์ใหม่อัตโนมัติทุก 60 วินาทีเมื่อเปิดหน้านี้ค้างไว้
+    setInterval(() => window.location.reload(), 60000);
+  });
+</script>
+
+{% endblock %}

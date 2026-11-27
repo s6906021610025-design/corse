@@ -1,0 +1,430 @@
+{% extends 'base.html' %}
+{% block title %}การเรียน & โฟกัสอ่านหนังสือ - สมุดเรียน{% endblock %}
+{% block content %}
+
+<div class="head">
+  <h1>⏱️ การเรียน & โฟกัสอ่านหนังสือ</h1>
+  <p>จัดการงานที่ต้องทำ จับเวลาโฟกัส บันทึกชั่วโมงอ่านหนังสือ 7 วันย้อนหลัง และเช็กความพร้อมก่อนสอบ</p>
+</div>
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+    {% for cat, msg in messages %}
+      <div class="note {{ 'err' if cat == 'err' else 'ok' }}" role="status">{{ msg }}</div>
+    {% endfor %}
+  {% endif %}
+{% endwith %}
+
+<section class="sec" style="padding-top:10px;">
+  <div class="stat dash-stat-grid">
+    <div class="dash-stat-card">
+      <span>📝 งานที่ยังค้างอยู่</span>
+      <b>{{ pending_count or 0 }} งาน</b>
+    </div>
+    <div class="dash-stat-card">
+      <span>📚 อ่านหนังสือ 7 วันนี้</span>
+      <b>{{ (week / 60)|round(1) }} / {{ goal|n }} ชม.</b>
+      <div class="prog"><i style="width: {{ week_pct or 0 }}%;"></i></div>
+      <small class="muted small" style="display:block;margin-top:4px;">บรรลุเป้าหมาย {{ week_pct or 0 }}%</small>
+    </div>
+    <div class="dash-stat-card">
+      <span>🎯 เป้าหมายต่อหน่วยกิต</span>
+      <b>{{ hpc|n }} ชม./นก.</b>
+    </div>
+    <div class="dash-stat-card">
+      <span>📖 สนามสอบที่รอเตรียมตัว</span>
+      <b>{{ ready|length }} รายการ</b>
+    </div>
+  </div>
+</section>
+
+<div class="cols">
+  <!-- ตัวจับเวลาอ่านหนังสือ & บันทึกชั่วโมง -->
+  <section class="sec crs-form-card">
+    <div class="crs-card-head">
+      <h2><span>⏳ ตัวจับเวลาอ่านหนังสือ</span></h2>
+      <div class="seg" role="group" aria-label="โหมดจับเวลา">
+        <button type="button" class="on" id="mode-focus-btn" onclick="switchTimerMode('focus')">จับเวลาเดินหน้า</button>
+        <button type="button" id="mode-pomo-btn" onclick="switchTimerMode('pomodoro')">นับถอยหลัง</button>
+      </div>
+    </div>
+
+    <div class="sty-timer-box">
+      <div class="sty-timer-presets">
+        <button type="button" class="btn ghost sm" onclick="setPomodoroPreset(25)">25 นาที</button>
+        <button type="button" class="btn ghost sm" onclick="setPomodoroPreset(45)">45 นาที</button>
+        <button type="button" class="btn ghost sm" onclick="setPomodoroPreset(60)">60 นาที</button>
+      </div>
+      <div class="sty-clock" id="sty-clock-display">00:00</div>
+      <div class="muted small" id="sty-timer-status">พร้อมเริ่มโฟกัส</div>
+      <div class="acts" style="justify-content:center;margin-top:12px;">
+        <button type="button" class="btn pri" id="sty-start-btn" onclick="toggleTimer()">▶ เริ่มจับเวลา</button>
+        <button type="button" class="btn" onclick="resetTimer()">↺ รีเซ็ต</button>
+        <button type="button" class="btn ghost" onclick="sendTimerToLog()">💾 นำนาทีไปลงฟอร์ม</button>
+      </div>
+    </div>
+
+    <form method="post" action="{{ url_for('study.log') }}" class="fg" style="margin-top:16px;">
+      <input type="hidden" name="_t" value="{{ csrf }}">
+      <div class="fgrp">บันทึกชั่วโมงอ่านหนังสือ</div>
+      <label>
+        <span>วิชา</span>
+        <select name="course" id="sty-log-course">
+          <option value="">ทั่วไป / ไม่ระบุวิชา</option>
+          {% for cd in codes %}
+            <option value="{{ cd }}">{{ cd }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>
+        <span>จำนวนนาที (1 - 720) *</span>
+        <input type="number" name="minutes" id="sty-log-minutes" min="1" max="720" value="30" required>
+      </label>
+      <label class="full">
+        <span>บันทึกสิ่งที่อ่าน / โน้ตย่อ</span>
+        <input type="text" name="note" id="sty-log-note" placeholder="เช่น สรุปบทที่ 3 หรือทำแบบฝึกหัดท้ายบท">
+      </label>
+      <div class="full acts">
+        <button type="submit" class="btn pri">+ บันทึกชั่วโมงเรียน</button>
+      </div>
+    </form>
+  </section>
+
+  <!-- กราฟแท่ง 7 วันย้อนหลัง & ตั้งค่าเป้าหมาย -->
+  <section class="sec crs-form-card">
+    <h2><span>📊 กิจกรรมการอ่าน 7 วันย้อนหลัง</span><small>รวม {{ (week / 60)|round(1) }} ชม.</small></h2>
+
+    <div class="sty-bars">
+      {% for d_item in days %}
+        {% set bar_h = ((d_item.m / peak) * 100)|round(0)|int if peak else 0 %}
+        {% set bar_h = 6 if (d_item.m > 0 and bar_h < 6) else bar_h %}
+        <div class="sty-bar-col">
+          <div class="sty-bar-val">{{ d_item.m }}น.</div>
+          <div class="sty-bar-track">
+            <div class="sty-bar-fill" style="height: {{ bar_h if bar_h <= 100 else 100 }}%;" title="{{ d_item.label }}: {{ d_item.m }} นาที"></div>
+          </div>
+          <div class="sty-bar-lbl">{{ d_item.label }}</div>
+        </div>
+      {% endfor %}
+    </div>
+
+    <form method="post" action="{{ url_for('study.goals') }}" class="fg" style="margin-top:18px;">
+      <input type="hidden" name="_t" value="{{ csrf }}">
+      <div class="fgrp">ตั้งค่าเป้าหมายการอ่านหนังสือ</div>
+      <label>
+        <span>เป้าหมายต่อสัปดาห์ (ชม.)</span>
+        <input type="number" step="0.5" min="1" name="goal" value="{{ goal }}">
+      </label>
+      <label>
+        <span>ชั่วโมงเตรียมสอบต่อ 1 หน่วยกิต</span>
+        <input type="number" step="0.5" min="1" name="hpc" value="{{ hpc }}">
+      </label>
+      <div class="full acts">
+        <button type="submit" class="btn">บันทึกเป้าหมาย</button>
+      </div>
+    </form>
+  </section>
+</div>
+
+<!-- งานที่ต้องทำ -->
+<section class="sec">
+  <h2><span>📝 งานที่ต้องทำ</span><small>{{ tasks|length }} รายการ</small></h2>
+
+  <form method="post" action="{{ url_for('study.add_task') }}" class="sheet fg" style="margin-bottom:14px;">
+    <input type="hidden" name="_t" value="{{ csrf }}">
+    <label>
+      <span>ชื่องาน / การบ้าน / สิ่งที่ต้องทำ *</span>
+      <input type="text" name="title" placeholder="เช่น ส่งรายงานบทที่ 2 หรือ ทบทวนควิซ" required>
+    </label>
+    <label>
+      <span>รหัสวิชา</span>
+      <select name="course">
+        <option value="">ไม่ระบุวิชา</option>
+        {% for cd in codes %}
+          <option value="{{ cd }}">{{ cd }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>
+      <span>วันครบกำหนด</span>
+      <input type="date" name="due">
+    </label>
+    <label>
+      <span>ความสำคัญ</span>
+      <select name="prio">
+        <option value="1">ปกติ</option>
+        <option value="2">สำคัญ</option>
+        <option value="3">เร่งด่วนมาก</option>
+      </select>
+    </label>
+    <div class="full acts">
+      <button type="submit" class="btn pri">+ เพิ่มงานใหม่</button>
+    </div>
+  </form>
+
+  {% if tasks %}
+    <div class="sheet" style="padding:8px 16px;">
+      {% for t in tasks %}
+      <div class="li {{ 'done' if t.done }} {{ 'bad' if t.late }}">
+        <form method="post" action="{{ url_for('study.toggle', tid=t.id) }}" style="margin:0;">
+          <input type="hidden" name="_t" value="{{ csrf }}">
+          <button type="submit" class="btn sm {{ 'pri' if not t.done }}" title="สลับสถานะเสร็จ/ยังไม่เสร็จ">
+            {{ '✓ เสร็จแล้ว' if t.done else 'ทำเสร็จ' }}
+          </button>
+        </form>
+
+        <div class="grow">
+          <span class="t">{{ t.title }}</span>
+          {% if t.course %}<span class="tag">{{ t.course }}</span>{% endif %}
+          {% if t.prio == 3 %}<span class="tag red">เร่งด่วนมาก</span>{% elif t.prio == 2 %}<span class="tag mark">สำคัญ</span>{% endif %}
+          {% if t.late %}<span class="tag red">เลยกำหนด</span>{% endif %}
+        </div>
+
+        {% if t.due %}
+          <span class="small {{ 'tag red' if t.late else 'tag' }}">{{ t.due|thdate }}</span>
+        {% endif %}
+
+        <form method="post" action="{{ url_for('study.del_task', tid=t.id) }}" style="margin:0;">
+          <input type="hidden" name="_t" value="{{ csrf }}">
+          <button type="submit" class="btn del sm" onclick="return confirm('ยืนยันลบงานนี้ใช่ไหมครับ?')">ลบ</button>
+        </form>
+      </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="sheet" style="text-align:center;padding:22px;">
+      <p class="muted" style="margin:0;">ยังไม่มีงานในรายการ ลองเพิ่มงานแรกด้านบนได้เลยครับ</p>
+    </div>
+  {% endif %}
+</section>
+
+<!-- ความพร้อมก่อนสอบ & ประวัติการบันทึกชั่วโมง -->
+<div class="cols">
+  <section class="sec crs-form-card">
+    <h2><span>🎯 ความพร้อมก่อนสอบ</span><small>{{ ready|length }} สนามสอบ</small></h2>
+    {% if ready %}
+      {% for r_item in ready %}
+        {% set exam = r_item.e %}
+        <div class="li" style="flex-direction:column;align-items:stretch;gap:6px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <div>
+              <b>{{ exam.code }}</b> <span class="tag">{{ exam.kind }}</span>
+              <span class="muted small">• อีก {{ r_item.days }} วัน</span>
+            </div>
+            <span class="tag mark">{{ r_item.pct }}%</span>
+          </div>
+          <div class="prog"><i style="width: {{ r_item.pct }}%;"></i></div>
+          <div class="muted small" style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;">
+            <span>อ่านแล้ว {{ (r_item.done / 60)|round(1) }} / {{ (r_item.target / 60)|round(1) }} ชม.</span>
+            <span>ควรอ่านเพิ่ม ~{{ (r_item.per_day / 60)|round(1) }} ชม./วัน</span>
+          </div>
+        </div>
+      {% endfor %}
+    {% else %}
+      <div class="dash-empty">
+        <p class="muted" style="margin:0;">ยังไม่มีวันสอบที่กำลังจะถึงในระบบ</p>
+      </div>
+    {% endif %}
+  </section>
+
+  <section class="sec crs-form-card">
+    <h2><span>🕒 บันทึกชั่วโมงล่าสุด</span><small>{{ logs|length }} รายการ</small></h2>
+    {% if logs %}
+      {% for lg in logs %}
+      <div class="li">
+        <div class="grow">
+          <div>
+            <span class="tag">{{ lg.minutes }} นาที</span>
+            {% if lg.course %}<b>{{ lg.course }}</b>{% else %}<span class="muted">ทั่วไป</span>{% endif %}
+            <span class="muted small">• {{ lg.day|thdate }}</span>
+          </div>
+          {% if lg.note %}
+            <div class="muted small" style="margin-top:2px;">{{ lg.note }}</div>
+          {% endif %}
+        </div>
+        <form method="post" action="{{ url_for('study.del_log', lid=lg.id) }}" style="margin:0;">
+          <input type="hidden" name="_t" value="{{ csrf }}">
+          <button type="submit" class="btn del sm">ลบ</button>
+        </form>
+      </div>
+      {% endfor %}
+    {% else %}
+      <div class="dash-empty">
+        <p class="muted" style="margin:0;">ยังไม่มีประวัติการบันทึกชั่วโมงอ่านหนังสือ</p>
+      </div>
+    {% endif %}
+  </section>
+</div>
+
+<style>
+.sty-timer-box {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 16px;
+  text-align: center;
+}
+.sty-timer-presets {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.sty-clock {
+  font-size: 40px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  color: var(--blue);
+  margin: 10px 0 4px;
+  font-variant-numeric: tabular-nums;
+}
+.sty-bars {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 10px;
+  align-items: end;
+  height: 185px;
+  padding: 14px 12px 8px;
+  border-radius: var(--radius);
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+.sty-bar-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 100%;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.sty-bar-val {
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.sty-bar-track {
+  width: 100%;
+  max-width: 34px;
+  height: 112px;
+  background: var(--blue-soft);
+  border-radius: 10px 10px 6px 6px;
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+}
+.sty-bar-fill {
+  width: 100%;
+  background: linear-gradient(180deg, var(--blue), var(--mark));
+  border-radius: 10px 10px 4px 4px;
+  transition: height .28s ease;
+}
+.sty-bar-lbl {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+</style>
+
+<script>
+let timerMode = 'focus'; // 'focus' | 'pomodoro'
+let timerSeconds = 0;
+let pomoRemaining = 25 * 60;
+let timerInterval = null;
+
+function formatMMSS(sec) {
+  const s = Math.max(0, Math.floor(sec));
+  const mm = String(Math.floor(s / 60)).padStart(2, '0');
+  const ss = String(s % 60).padStart(2, '0');
+  return `${mm}:${ss}`;
+}
+
+function renderTimer() {
+  const disp = document.getElementById('sty-clock-display');
+  if (!disp) return;
+  disp.textContent = timerMode === 'focus' ? formatMMSS(timerSeconds) : formatMMSS(pomoRemaining);
+}
+
+function stopTimerInterval() {
+  if (timerInterval) {
+    clearInterval(timerInterval);
+    timerInterval = null;
+  }
+  const btn = document.getElementById('sty-start-btn');
+  if (btn) btn.textContent = '▶ เริ่มจับเวลา';
+}
+
+function toggleTimer() {
+  const statusEl = document.getElementById('sty-timer-status');
+  const btn = document.getElementById('sty-start-btn');
+  if (timerInterval) {
+    stopTimerInterval();
+    if (statusEl) statusEl.textContent = 'หยุดชั่วคราว';
+    return;
+  }
+  if (btn) btn.textContent = '⏸ หยุดชั่วคราว';
+  if (statusEl) statusEl.textContent = timerMode === 'focus' ? 'กำลังจับเวลาอ่านหนังสือ...' : 'กำลังนับถอยหลังโฟกัส...';
+
+  timerInterval = setInterval(() => {
+    if (timerMode === 'focus') {
+      timerSeconds += 1;
+    } else {
+      if (pomoRemaining > 0) {
+        pomoRemaining -= 1;
+      } else {
+        stopTimerInterval();
+        if (statusEl) statusEl.textContent = 'ครบเวลาโฟกัสแล้ว! กด "นำนาทีไปลงฟอร์ม" เพื่อบันทึกได้เลย 🎉';
+      }
+    }
+    renderTimer();
+  }, 1000);
+}
+
+function resetTimer() {
+  stopTimerInterval();
+  if (timerMode === 'focus') {
+    timerSeconds = 0;
+  } else {
+    pomoRemaining = 25 * 60;
+  }
+  renderTimer();
+  const statusEl = document.getElementById('sty-timer-status');
+  if (statusEl) statusEl.textContent = 'รีเซ็ตเวลาเรียบร้อยแล้ว';
+}
+
+function switchTimerMode(mode) {
+  stopTimerInterval();
+  timerMode = mode;
+  document.getElementById('mode-focus-btn')?.classList.toggle('on', mode === 'focus');
+  document.getElementById('mode-pomo-btn')?.classList.toggle('on', mode === 'pomodoro');
+  renderTimer();
+  const statusEl = document.getElementById('sty-timer-status');
+  if (statusEl) {
+    statusEl.textContent = mode === 'focus' ? 'โหมดจับเวลาเดินหน้า' : 'โหมดนับถอยหลัง (เริ่มต้น 25 นาที)';
+  }
+}
+
+function setPomodoroPreset(mins) {
+  stopTimerInterval();
+  timerMode = 'pomodoro';
+  pomoRemaining = mins * 60;
+  document.getElementById('mode-focus-btn')?.classList.remove('on');
+  document.getElementById('mode-pomo-btn')?.classList.add('on');
+  renderTimer();
+  const statusEl = document.getElementById('sty-timer-status');
+  if (statusEl) statusEl.textContent = `ตั้งเวลานับถอยหลัง ${mins} นาที`;
+}
+
+function sendTimerToLog() {
+  const mins = timerMode === 'focus'
+    ? Math.max(1, Math.round(timerSeconds / 60))
+    : Math.max(1, Math.round((25 * 60 - pomoRemaining) / 60) || Math.round(pomoRemaining / 60));
+  const inp = document.getElementById('sty-log-minutes');
+  if (inp) {
+    inp.value = Math.min(720, Math.max(1, mins));
+    inp.focus();
+  }
+}
+
+document.addEventListener('DOMContentLoaded', renderTimer);
+</script>
+{% endblock %}

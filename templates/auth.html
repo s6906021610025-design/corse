@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>
+    {% if mode == 'register' %}สมัครสมาชิก - Course Flow
+    {% elif mode == 'forgot' %}กู้รหัสผ่าน - Course Flow
+    {% else %}เข้าสู่ระบบ - Course Flow{% endif %}
+  </title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script>
+    (function () {
+      const saved = localStorage.getItem('cf_theme');
+      if (saved === 'dark' || saved === 'light') {
+        document.documentElement.setAttribute('data-theme', saved);
+      }
+    })();
+  </script>
+</head>
+<body>
+  <button type="button" class="iconbtn corner" onclick="toggleAuthTheme()" aria-label="สลับธีมสว่างหรือมืด" title="สลับธีม Light / Dark">
+    <svg class="ic i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+    <svg class="ic i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+  </button>
+
+  <div class="auth">
+    <aside class="auth-aside">
+      <div class="auth-badge-row" style="align-items: center; justify-content: space-between; margin-bottom: 20px;">
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <span class="badge">💜 Course Flow</span>
+          <span class="badge">✨ Smart Study Planner</span>
+        </div>
+        
+        <h1>วางแผนการเรียน<br>ให้ลื่นไหลทุกเทอม</h1>
+
+        <img src="{{ url_for('static', filename='logof.jpg') }}" 
+             alt="Course Flow Logo" 
+             style="width: 150px; height: auto; object-fit: contain; mix-blend-mode: screen; border-radius: 23px;">
+      </div>
+
+      <p>จัดตารางเรียน ตารางสอบ นับถอยหลังวันสอบ คำนวณเกรด และจับเวลาอ่านหนังสือได้ครบในที่เดียว</p>
+
+      <div class="auth-perks">
+        <div class="auth-perk">
+          <span>📅</span>
+          <div>
+            <b>ตารางเรียน & ตารางสอบ</b>
+            <small>ตรวจวันเวลาชนกันอัตโนมัติพร้อมนับถอยหลัง</small>
+          </div>
+        </div>
+        <div class="auth-perk">
+          <span>🎓</span>
+          <div>
+            <b>คำนวณ GPAX & หน่วยกิต</b>
+            <small>ติดตามความคืบหน้าการเรียนได้หลายมหาวิทยาลัย</small>
+          </div>
+        </div>
+        <div class="auth-perk">
+          <span>⏱️</span>
+          <div>
+            <b>โฟกัสอ่านหนังสือ & จดงาน</b>
+            <small>ตัวจับเวลาและการ์ดงานค้างช่วยให้ไม่พลาดเดดไลน์</small>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <section class="auth-main">
+      <div class="auth-box">
+        <div class="auth-tabs" role="tablist">
+          <a href="{{ url_for('auth.login') }}" class="auth-tab {{ 'on' if mode == 'login' }}">เข้าสู่ระบบ</a>
+          <a href="{{ url_for('auth.register') }}" class="auth-tab {{ 'on' if mode == 'register' }}">สมัครสมาชิก</a>
+          <a href="{{ url_for('auth.forgot') }}" class="auth-tab {{ 'on' if mode == 'forgot' }}">กู้รหัสผ่าน</a>
+        </div>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% if messages %}
+            {% for cat, msg in messages %}
+              <div class="note {{ 'err' if cat == 'err' else 'ok' }}" role="alert">{{ msg }}</div>
+            {% endfor %}
+          {% endif %}
+        {% endwith %}
+
+        {% if mode == 'login' %}
+          <div>
+            <h2>ยินดีต้อนรับกลับมา</h2>
+            <p class="muted small" style="margin-top:4px;">เข้าสู่ระบบเพื่อดูตารางเรียน วันสอบ และสรุปผลการเรียนของคุณ</p>
+          </div>
+          <form method="post" action="{{ url_for('auth.login') }}">
+            <input type="hidden" name="_t" value="{{ csrf }}">
+            <label>
+              <span>อีเมล</span>
+              <input type="email" name="email" value="{{ email_val or '' }}" placeholder="name@example.com" autocomplete="email" required autofocus>
+            </label>
+            <label>
+              <span>รหัสผ่าน</span>
+              <div class="pw-wrap">
+                <input type="password" id="login-pw" name="password" placeholder="กรอกรหัสผ่านของคุณ" autocomplete="current-password" required>
+                <button type="button" class="pw-eye" onclick="togglePw('login-pw', this)" aria-label="แสดงหรือซ่อนรหัสผ่าน">👁️</button>
+              </div>
+            </label>
+            <button type="submit" class="btn pri" style="width:100%;margin-top:4px;">เข้าสู่ระบบ →</button>
+          </form>
+          <div class="links">
+            <a href="{{ url_for('auth.register') }}">ยังไม่มีบัญชี? สมัครเลย</a>
+            <a href="{{ url_for('auth.forgot') }}">ลืมรหัสผ่าน?</a>
+          </div>
+
+        {% elif mode == 'register' %}
+          <div>
+            <h2>สร้างบัญชีใหม่</h2>
+            <p class="muted small" style="margin-top:4px;">เริ่มต้นใช้งาน Course Flow พร้อมตั้งคำถามสำหรับกู้รหัสผ่าน</p>
+          </div>
+          <form method="post" action="{{ url_for('auth.register') }}">
+            <input type="hidden" name="_t" value="{{ csrf }}">
+            <label>
+              <span>อีเมล</span>
+              <input type="email" name="email" value="{{ form_data.email if form_data else '' }}" placeholder="name@example.com" autocomplete="email" required autofocus>
+            </label>
+            <label>
+              <span>รหัสผ่าน (อย่างน้อย 6 ตัวอักษร)</span>
+              <div class="pw-wrap">
+                <input type="password" id="reg-pw" name="password" minlength="6" placeholder="ตั้งรหัสผ่านอย่างน้อย 6 ตัว" autocomplete="new-password" oninput="updateStrength(this.value)" required>
+                <button type="button" class="pw-eye" onclick="togglePw('reg-pw', this)" aria-label="แสดงหรือซ่อนรหัสผ่าน">👁️</button>
+              </div>
+              <div class="pw-meter"><i id="pw-bar"></i></div>
+              <small id="pw-hint" class="muted">ความแข็งแกร่งรหัสผ่าน: ยังไม่ได้กรอก</small>
+            </label>
+            <label>
+              <span>คำถามสำหรับกู้รหัสผ่าน</span>
+              <select name="question">
+                {% for q in QS %}
+                  <option value="{{ q }}" {% if form_data and form_data.question == q %}selected{% endif %}>{{ q }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            <label>
+              <span>คำตอบของคำถามกู้รหัสผ่าน</span>
+              <input type="text" name="answer" placeholder="พิมพ์คำตอบที่จำได้ง่ายสำหรับคุณ" required>
+            </label>
+            <button type="submit" class="btn pri" style="width:100%;margin-top:4px;">สมัครสมาชิกเลย ✨</button>
+          </form>
+          <div class="links">
+            <a href="{{ url_for('auth.login') }}">มีบัญชีอยู่แล้ว? เข้าสู่ระบบ</a>
+          </div>
+
+        {% elif mode == 'forgot' %}
+          <div>
+            <h2>กู้รหัสผ่าน</h2>
+            <p class="muted small" style="margin-top:4px;">ยืนยันตัวตนด้วยคำถามกู้รหัสผ่านเพื่อตั้งรหัสผ่านใหม่</p>
+          </div>
+          <form method="post" action="{{ url_for('auth.forgot') }}">
+            <input type="hidden" name="_t" value="{{ csrf }}">
+            <label>
+              <span>อีเมลบัญชีของคุณ</span>
+              <input type="email" name="email" value="{{ email_val or '' }}" placeholder="name@example.com" autocomplete="email" required autofocus>
+            </label>
+
+            {% if u %}
+              <div class="note" style="margin:0;background:var(--blue-soft);border-color:var(--blue);">
+                <div class="small muted">คำถามกู้รหัสผ่านของคุณคือ:</div>
+                <b style="color:var(--ink);">{{ u.question }}</b>
+              </div>
+              <label>
+                <span>คำตอบ</span>
+                <input type="text" name="answer" placeholder="กรอกคำตอบให้ตรงกับที่ตั้งไว้" required autofocus>
+              </label>
+              <label>
+                <span>รหัสผ่านใหม่ (อย่างน้อย 6 ตัวอักษร)</span>
+                <div class="pw-wrap">
+                  <input type="password" id="forgot-pw" name="password" minlength="6" placeholder="ตั้งรหัสผ่านใหม่อย่างน้อย 6 ตัว" autocomplete="new-password" required>
+                  <button type="button" class="pw-eye" onclick="togglePw('forgot-pw', this)" aria-label="แสดงหรือซ่อนรหัสผ่าน">👁️</button>
+                </div>
+              </label>
+              <button type="submit" class="btn pri" style="width:100%;">บันทึกรหัสผ่านใหม่</button>
+            {% else %}
+              <button type="submit" class="btn pri" style="width:100%;">ค้นหาบัญชีและคำถาม →</button>
+            {% endif %}
+          </form>
+          <div class="links">
+            <a href="{{ url_for('auth.login') }}">← กลับไปหน้าเข้าสู่ระบบ</a>
+          </div>
+        {% endif %}
+      </div>
+    </section>
+  </div>
+
+  <style>
+    .auth-aside {
+      position: relative;
+      overflow: hidden;
+    }
+    .auth-aside::after {
+      content: "";
+      position: absolute;
+      width: 280px;
+      height: 280px;
+      border-radius: 999px;
+      background: radial-gradient(circle, rgba(255, 214, 229, 0.24) 0%, transparent 70%);
+      right: -70px;
+      bottom: -70px;
+      pointer-events: none;
+      animation: floatBlob 7s ease-in-out infinite;
+    }
+    @keyframes floatBlob {
+      0%, 100% { transform: translateY(0px) scale(1); }
+      50% { transform: translateY(-12px) scale(1.05); }
+    }
+    .auth-badge-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .auth-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 600;
+      background: var(--mark);
+      color: var(--on-mark);
+    }
+    .auth-pill.soft {
+      background: rgba(255, 255, 255, 0.14);
+      color: #fff;
+    }
+    .auth-perks {
+      display: grid;
+      gap: 12px;
+      margin-top: 8px;
+    }
+    .auth-perk {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      backdrop-filter: blur(4px);
+    }
+    .auth-perk span {
+      font-size: 20px;
+    }
+    .auth-perk b {
+      display: block;
+      color: #fff;
+      font-size: 14px;
+    }
+    .auth-perk small {
+      color: var(--spine-dim);
+      font-size: 12.5px;
+    }
+    .auth-main {
+      max-width: none !important;
+      width: 100%;
+      align-items: center;
+    }
+    .auth-box {
+      width: 100%;
+      max-width: 440px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 26px 26px 24px;
+      box-shadow: var(--shadow-md);
+      display: grid;
+      gap: 16px;
+    }
+    .auth-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+      padding: 4px;
+      border-radius: 12px;
+      background: var(--paper);
+      border: 1px solid var(--line);
+    }
+    .auth-tab {
+      text-align: center;
+      text-decoration: none;
+      color: var(--muted);
+      font-size: 13.5px;
+      font-weight: 500;
+      padding: 8px 6px;
+      border-radius: 9px;
+      transition: all .18s ease;
+    }
+    .auth-tab:hover {
+      color: var(--ink);
+      background: var(--blue-soft);
+    }
+    .auth-tab.on {
+      background: var(--blue);
+      color: var(--on-blue);
+      font-weight: 600;
+      box-shadow: 0 2px 8px rgba(124, 101, 172, 0.25);
+    }
+    .pw-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    .pw-wrap input {
+      padding-right: 44px;
+    }
+    .pw-eye {
+      position: absolute;
+      right: 8px;
+      border: 0;
+      background: none;
+      cursor: pointer;
+      font-size: 16px;
+      padding: 4px 6px;
+      border-radius: 8px;
+      line-height: 1;
+    }
+    .pw-eye:hover {
+      background: var(--blue-soft);
+    }
+    .pw-meter {
+      height: 6px;
+      border-radius: 999px;
+      background: var(--line);
+      overflow: hidden;
+      margin-top: 6px;
+    }
+    .pw-meter i {
+      display: block;
+      height: 100%;
+      width: 0%;
+      background: var(--red);
+      transition: width .22s ease, background .22s ease;
+    }
+  </style>
+
+  <script>
+    function togglePw(inputId, btn) {
+      const inp = document.getElementById(inputId);
+      if (!inp) return;
+      const isPass = inp.type === 'password';
+      inp.type = isPass ? 'text' : 'password';
+      btn.textContent = isPass ? '🙈' : '👁️';
+    }
+
+    function updateStrength(val) {
+      const bar = document.getElementById('pw-bar');
+      const hint = document.getElementById('pw-hint');
+      if (!bar || !hint) return;
+      let score = 0;
+      if (val.length >= 6) score += 35;
+      if (val.length >= 10) score += 25;
+      if (/[A-Za-z]/.test(val) && /\d/.test(val)) score += 25;
+      if (/[^A-Za-z0-9]/.test(val)) score += 15;
+
+      if (!val) {
+        bar.style.width = '0%';
+        bar.style.background = 'var(--red)';
+        hint.textContent = 'ความแข็งแกร่งรหัสผ่าน: ยังไม่ได้กรอก';
+      } else if (score < 45) {
+        bar.style.width = '35%';
+        bar.style.background = 'var(--red)';
+        hint.textContent = 'ความแข็งแกร่งรหัสผ่าน: อ่อน (แนะนำ 6 ตัวขึ้นไปและผสมตัวเลข)';
+      } else if (score < 80) {
+        bar.style.width = '70%';
+        bar.style.background = '#d99b26';
+        hint.textContent = 'ความแข็งแกร่งรหัสผ่าน: ปานกลาง';
+      } else {
+        bar.style.width = '100%';
+        bar.style.background = 'var(--green)';
+        hint.textContent = 'ความแข็งแกร่งรหัสผ่าน: แข็งแรงมาก ✨';
+      }
+    }
+
+    function toggleAuthTheme() {
+      const cur = document.documentElement.getAttribute('data-theme');
+      const next = cur === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      localStorage.setItem('cf_theme', next);
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,292 @@
+{% extends 'base.html' %}
+{% block title %}คำแนะนำและข้อติชม - สมุดเรียน{% endblock %}
+{% block content %}
+
+{% if can_view_feedbacks %}
+  <div class="note ok" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+    <span>🔐 คุณเข้าสู่ระบบในฐานะ <b>เจ้าของเว็บไซต์</b> สามารถเปิดอ่านคอมเมนต์ทั้งหมดได้</span>
+    <a href="{{ url_for('main.feedback_admin') }}" class="btn pri sm">เปิดกล่องคอมเมนต์ →</a>
+  </div>
+{% endif %}
+
+<div class="head">
+  <h1>💬 ส่งคำแนะนำและข้อติชม</h1>
+  <p>ช่วยเราพัฒนา <strong style="color: var(--blue-ink);">Course Flow</strong> ให้ตอบโจทย์และน่าใช้งานยิ่งขึ้นนะคะ</p>
+</div>
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+    {% for category, message in messages %}
+      {% set note_cls = 'err' if category in ('err', 'danger') else 'ok' %}
+      <div class="note {{ note_cls }}" role="status">{{ message }}</div>
+    {% endfor %}
+  {% endif %}
+{% endwith %}
+
+<div class="cols fb-layout">
+  <!-- ฝั่งซ้าย: ฟอร์มกรอก Feedback -->
+  <section class="sec fb-card" style="margin-top:0;">
+    <h2><span>✍️ แบบฟอร์มส่งข้อเสนอแนะ</span></h2>
+
+    <form method="POST" action="{{ url_for('main.feedback') }}" class="fg" style="padding:12px 0 0;">
+      <input type="hidden" name="_t" value="{{ csrf }}">
+
+      <div class="full">
+        <span class="small muted" style="display:block;margin-bottom:6px;">เลือกหัวข้อที่อยากบอกเรา (กดเพื่อช่วยเติมหัวข้อ):</span>
+        <div class="fb-chips">
+          <button type="button" class="btn ghost sm" onclick="appendTopic('[UI / การใช้งาน] ')">🎨 UI / การใช้งาน</button>
+          <button type="button" class="btn ghost sm" onclick="appendTopic('[ตารางเรียน & สอบ] ')">📅 ตารางเรียน & สอบ</button>
+          <button type="button" class="btn ghost sm" onclick="appendTopic('[คำนวณเกรด / แผนซ่อม] ')">🎓 เกรด & แผนซ่อม</button>
+          <button type="button" class="btn ghost sm" onclick="appendTopic('[แจ้งบั๊ก] ')">🐛 แจ้งบั๊ก</button>
+        </div>
+      </div>
+
+      <!-- เลือกระดับดาว 1 - 5 -->
+      <div class="full fb-star-box">
+        <label class="form-label" style="margin:0;"><span>ระดับความพึงพอใจ 1 - 5 ดาว</span></label>
+        <div id="star-group" class="fb-star-row" role="radiogroup" aria-label="ระดับความพึงพอใจ 1 ถึง 5 ดาว">
+          {% for i in range(1, 6) %}
+          <input type="radio"
+                 id="star{{ i }}"
+                 name="rating"
+                 value="{{ i }}"
+                 {% if i == 5 %}checked{% endif %}
+                 style="position:absolute;opacity:0;pointer-events:none;width:0;height:0;margin:0;padding:0;">
+          <button type="button"
+                  class="star-btn"
+                  data-val="{{ i }}"
+                  aria-label="{{ i }} ดาว"
+                  onclick="selectStar({{ i }})"
+                  onmouseenter="previewStar({{ i }})"
+                  onmouseleave="resetStarPreview()">★</button>
+          {% endfor %}
+        </div>
+        <small id="rating-text" class="muted small">ให้คะแนน 5 / 5 ดาว (ดีมาก)</small>
+      </div>
+
+      <!-- ช่องกรอกความคิดเห็น -->
+      <label class="full">
+        <span>ความคิดเห็น / ข้อบกพร่องที่อยากให้แก้ไข *</span>
+        <textarea id="comment" name="comment" rows="4" maxlength="1000"
+                  placeholder="พิมพ์คำแนะนำ ข้อเสนอแนะ หรือปัญหาการใช้งานที่นี่..."
+                  oninput="updateCommentCounter()" required></textarea>
+        <div class="fb-meta-row">
+          <small class="muted small">ขอบคุณทุกข้อความที่ช่วยต่อยอดระบบค่ะ</small>
+          <small id="comment-count" class="muted small">0 / 1000</small>
+        </div>
+      </label>
+
+      <!-- ช่องกรอกการติดต่อกลับ -->
+      <label class="full">
+        <span>ช่องทางติดต่อกลับ (ถ้าต้องการ)</span>
+        <input type="text" id="contact_info" name="contact_info" placeholder="อีเมล, เบอร์โทรศัพท์ หรือ Line ID...">
+      </label>
+
+      <div class="full acts" style="margin-top:4px;">
+        <button type="submit" class="btn pri" style="width:100%;min-height:44px;">ส่งข้อเสนอแนะ 💜</button>
+      </div>
+    </form>
+  </section>
+
+  <!-- ฝั่งขวา: การติดต่อ และ QR Code สนับสนุน -->
+  <div style="display:grid;gap:18px;align-content:start;">
+    <section class="sec fb-card" style="margin-top:0;text-align:center;">
+      <h2 style="justify-content:center;"><span>☎️ ช่องทางติดต่อเจ้าของเว็บ</span></h2>
+      <p class="small muted" style="margin:0 0 14px;">เมื่อเกิดปัญหาขัดข้อง มีข้อสงสัย หรือต้องการช่วยเหลืออย่างเร่งด่วน</p>
+      <a href="https://lin.ee/qRAjD9J" target="_blank" rel="noopener noreferrer"
+         class="btn pri fb-line-btn">
+        <img src="https://img.icons8.com/color/48/line-me.png" width="22" height="22" alt="Line" />
+        <span>ติดต่อเราทาง LINE</span>
+      </a>
+    </section>
+
+    <section class="sec fb-card" style="margin-top:0;text-align:center;">
+      <h2 style="justify-content:center;"><span>🍩 โซนสนับสนุนค่าขนม</span></h2>
+      <p class="small muted" style="margin:0 0 12px;">มาร่วมสนับสนุนการพัฒนาและดูแลระบบกันเยอะๆนะคะ</p>
+
+      <div class="fb-qr-frame">
+        <img src="{{ url_for('static', filename='image_5.png.jpg') }}"
+             alt="PromptPay QR Code"
+             style="display:block;margin:0 auto;max-height:230px;max-width:100%;border-radius:8px;">
+      </div>
+
+      <div style="margin-top:12px;">
+        <div style="font-weight:700;color:var(--ink);font-size:15px;">นางสาวอุทัยวรรณ กาญจนกิจ</div>
+        <div class="fb-pp-row">
+          <span class="small muted"> KASIKORNBANK : <b id="pp-number" style="color:var(--ink);">172-3-67458-8</b></span>
+          <button type="button" class="btn ghost sm" onclick="copyPromptPay(this)">คัดลอก</button>
+        </div>
+        <div class="fb-pp-row">
+          <span class="small muted"> TrueMoney Wallet: <b id="pp-number" style="color:var(--ink);">092-693-7209</b></span>
+          <button type="button" class="btn ghost sm" onclick="copyPromptPay(this)">คัดลอก</button>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<style>
+.fb-layout {
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.9fr);
+  align-items: start;
+}
+@media(max-width:860px) {
+  .fb-layout {
+    grid-template-columns: 1fr;
+  }
+}
+.fb-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 20px 22px;
+  box-shadow: var(--shadow-sm);
+}
+.fb-chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.fb-chips .btn.ghost {
+  border-color: var(--line);
+  color: var(--blue-ink);
+  background: var(--paper);
+}
+.fb-chips .btn.ghost:hover {
+  background: var(--blue-soft);
+  border-color: var(--blue);
+}
+.fb-star-box {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+}
+.fb-star-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0;
+}
+.star-btn {
+  border: 0;
+  background: transparent;
+  font-size: 30px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 2px;
+  color: #f39c12;
+  transition: transform .15s ease, color .15s ease;
+}
+.star-btn:hover {
+  transform: scale(1.18);
+}
+.fb-meta-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.fb-line-btn {
+  width: 100%;
+  background: #06c755 !important;
+  border-color: #06c755 !important;
+  color: #fff !important;
+  gap: 8px;
+}
+.fb-qr-frame {
+  display: inline-block;
+  padding: 10px;
+  border-radius: 14px;
+  background: #ffffff;
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-sm);
+}
+.fb-pp-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 6px;
+  flex-wrap: wrap;
+}
+.fb-pp-row .btn.ghost {
+  border-color: var(--line);
+  color: var(--blue-ink);
+}
+</style>
+
+<script>
+const ratingLabels = {
+  1: "ให้คะแนน 1 / 5 ดาว (ควรปรับปรุงมาก)",
+  2: "ให้คะแนน 2 / 5 ดาว (ควรปรับปรุง)",
+  3: "ให้คะแนน 3 / 5 ดาว (พอใช้)",
+  4: "ให้คะแนน 4 / 5 ดาว (ดี)",
+  5: "ให้คะแนน 5 / 5 ดาว (ดีมาก)"
+};
+
+function getSelectedRating() {
+  const checked = document.querySelector('input[name="rating"]:checked');
+  return checked ? parseInt(checked.value, 10) : 5;
+}
+
+function paintStars(activeVal) {
+  document.querySelectorAll(".star-btn").forEach((btn) => {
+    const val = parseInt(btn.getAttribute("data-val"), 10);
+    const active = val <= activeVal;
+    btn.style.color = active ? "#f39c12" : "var(--line)";
+    btn.style.transform = val === activeVal ? "scale(1.14)" : "scale(1)";
+  });
+}
+
+function selectStar(rating) {
+  const radio = document.getElementById(`star${rating}`);
+  if (radio) radio.checked = true;
+  paintStars(rating);
+  const textEl = document.getElementById("rating-text");
+  if (textEl) textEl.textContent = ratingLabels[rating] || "";
+}
+
+function previewStar(rating) {
+  paintStars(rating);
+}
+
+function resetStarPreview() {
+  paintStars(getSelectedRating());
+}
+
+function appendTopic(prefix) {
+  const ta = document.getElementById("comment");
+  if (!ta) return;
+  if (!ta.value.startsWith(prefix)) {
+    ta.value = prefix + ta.value;
+  }
+  updateCommentCounter();
+  ta.focus();
+}
+
+function updateCommentCounter() {
+  const ta = document.getElementById("comment");
+  const cnt = document.getElementById("comment-count");
+  if (!ta || !cnt) return;
+  cnt.textContent = `${ta.value.length} / ${ta.maxLength || 1000}`;
+}
+
+function copyPromptPay(btn) {
+  const numText = (document.getElementById("pp-number")?.textContent || "").trim();
+  if (!numText) return;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(numText).catch(() => {});
+  }
+  const orig = btn.textContent;
+  btn.textContent = "คัดลอกแล้ว ✓";
+  setTimeout(() => {
+    btn.textContent = orig;
+  }, 1600);
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  selectStar(getSelectedRating());
+  updateCommentCounter();
+});
+</script>
+{% endblock %}

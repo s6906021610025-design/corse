@@ -1,0 +1,239 @@
+{% extends 'base.html' %}
+{% from '_m.html' import conflict_note, uname with context %}
+{% block title %}หน้าหลัก - สมุดเรียน{% endblock %}
+{% block content %}
+
+{% set p0 = profs[0] if profs and profs|length > 0 else {} %}
+{% set p1 = profs[1] if profs and profs|length > 1 else {} %}
+
+<div class="head dash-head-row">
+  <div>
+    <h1>💜 Course Flow — ภาพรวมการเรียน</h1>
+    <p>วันนี้วัน{{ DAYS[today] if today is defined else '' }} • กำลังดู <b>มหาวิทยาลัยที่ {{ (slot or 0) + 1 }}</b> ({{ uname(prof) if prof else 'ยังไม่เลือกมหาวิทยาลัย' }})</p>
+  </div>
+
+  <!-- ตัวสลับมหาวิทยาลัยที่ 1 / 2 มุมขวา ไม่ทับปุ่มอื่น -->
+  <div class="dash-top-switch" role="group" aria-label="สลับมหาวิทยาลัยที่ 1 และ 2">
+    {% for s_i, p_obj in [(0, p0), (1, p1)] %}
+      <form method="post" action="{{ url_for('main.switch') }}" style="margin:0;">
+        <input type="hidden" name="_t" value="{{ csrf }}">
+        <input type="hidden" name="slot" value="{{ s_i }}">
+        <button type="submit" class="dash-uni-pill {{ 'active' if (slot or 0) == s_i }}">
+          <span class="pill-badge">ม.{{ s_i + 1 }}</span>
+          <span class="pill-name">{{ (p_obj.uni|short) if p_obj and p_obj.uni else ('มหาวิทยาลัยที่ ' ~ (s_i + 1)) }}</span>
+        </button>
+      </form>
+    {% endfor %}
+  </div>
+</div>
+
+{{ conflict_note(msgs) }}
+
+<!-- กล่องนับถอยหลังวันสอบถัดไปแบบเรียลไทม์ -->
+<section class="sec" style="padding-top:6px;">
+  <div class="sheet dash-countdown-card next">
+    {% if next_exam %}
+      <div class="dash-cd-left">
+        <span class="tag mark">⏳ นับถอยหลังวันสอบถัดไป (เรียลไทม์)</span>
+        <div class="what" style="margin-top:8px;">
+          <b>{{ next_exam.code }}</b> {% if next_exam.title %}<span>{{ next_exam.title }}</span>{% endif %}
+          <span class="tag">{{ next_exam.kind }}</span>
+          <span class="tag">ม.{{ (next_exam.slot or 0) + 1 }}</span>
+        </div>
+        <div class="muted small" style="margin-top:4px;">
+          📅 {{ next_exam.d|thdate }}{% if next_exam.s %} • ⏰ {{ next_exam.s }}{% if next_exam.e %} - {{ next_exam.e }}{% endif %} น.{% endif %}
+        </div>
+      </div>
+      <div class="dash-cd-right">
+        <div class="big cd" data-iso="{{ next_exam.iso }}">กำลังคำนวณ...</div>
+        <div class="acts" style="justify-content:flex-end;">
+          <button type="button" class="btn sm" onclick="toggleCdMode(this)">สลับมุมมองวัน</button>
+          <a href="{{ url_for('exams.index') }}" class="btn sm pri">ดูตารางสอบทั้งหมด →</a>
+        </div>
+      </div>
+    {% else %}
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;width:100%;">
+        <div>
+          <span class="tag">🗓️ นับถอยหลังวันสอบ</span>
+          <div class="muted" style="margin-top:6px;">ยังไม่มีวันสอบที่กำลังจะถึง สามารถเพิ่มวันสอบได้ที่หน้ารายวิชาหรือตารางสอบครับ</div>
+        </div>
+        <a href="{{ url_for('exams.index') }}" class="btn sm pri">ไปหน้าตารางสอบ</a>
+      </div>
+    {% endif %}
+  </div>
+
+  {% if upcoming and upcoming|length > 1 %}
+    <div class="sheet" style="margin-top:12px;padding:10px 16px;">
+      <div class="small muted" style="margin-bottom:6px;font-weight:600;">📌 สอบครั้งถัดๆ ไป</div>
+      {% for ex_item in upcoming[1:] %}
+        <div class="li" style="padding:8px 4px;">
+          <div class="grow">
+            <b>{{ ex_item.code }}</b>
+            <span class="tag">{{ ex_item.kind }}</span>
+            <span class="muted small">{{ ex_item.d|thdate }}{% if ex_item.s %} {{ ex_item.s }}{% endif %}</span>
+          </div>
+          <span class="tag mark cd" data-iso="{{ ex_item.iso }}" data-cd-compact="1">กำลังนับ...</span>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+</section>
+
+<section class="sec">
+  <div class="stat dash-stat-grid">
+    <div class="dash-stat-card">
+      <span>📚 รายวิชาทั้งหมด</span>
+      <b>{{ ncourses or 0 }} วิชา</b>
+    </div>
+    <div class="dash-stat-card">
+      <span>🏆 GPAX สะสม (ม.{{ (slot or 0) + 1 }})</span>
+      <b>{{ stats.gpax|f2 if stats else '-' }}</b>
+    </div>
+    <div class="dash-stat-card">
+      <span>⏱️ อ่านหนังสือ 7 วัน</span>
+      <b>{{ ((wk or 0) / 60)|round(1) }} ชม.</b>
+    </div>
+    <div class="dash-stat-card">
+      <span>📌 งานที่ค้างอยู่</span>
+      <b>{{ tasks|length if tasks else 0 }} งาน</b>
+    </div>
+  </div>
+</section>
+
+<div class="cols">
+  <section class="sec crs-form-card">
+    <h2><span>📖 คาบเรียนวันนี้</span><small>{{ classes|length }} คาบ</small></h2>
+    {% if classes %}
+      <ul class="rail">
+        {% for c in classes %}
+          <li class="sheet">
+            <span class="tm">{{ c.st }}{% if c.en %}-{{ c.en }}{% endif %}</span>
+            <div class="grow">
+              <b>{{ c.code }}</b> <span>{{ c.title or 'ไม่มีชื่อวิชา' }}</span>
+              <span class="tag" style="margin-left:4px;">ม.{{ (c.slot or 0) + 1 }}</span>
+            </div>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <div class="dash-empty">
+        <p class="muted" style="margin:0;">วันนี้ไม่มีคาบเรียนในตารางครับ</p>
+      </div>
+    {% endif %}
+  </section>
+
+  <section class="sec crs-form-card">
+    <h2><span>📝 งานที่ต้องทำใกล้ถึง</span><small>{{ tasks|length if tasks else 0 }} รายการ</small></h2>
+    {% if tasks %}
+      {% for t in tasks %}
+        <div class="li">
+          <div class="grow">
+            <b>{{ t.title }}</b>
+            {% if t.course %}<span class="tag">{{ t.course }}</span>{% endif %}
+            {% if t.due %}<div class="muted small">ครบกำหนด {{ t.due|thdate }}</div>{% endif %}
+          </div>
+          <a href="{{ url_for('study.index') }}" class="btn sm ghost">จัดการ</a>
+        </div>
+      {% endfor %}
+    {% else %}
+      <div class="dash-empty">
+        <p class="muted" style="margin:0;">ไม่มีงานค้างเร่งด่วนในตอนนี้ 🎉</p>
+      </div>
+    {% endif %}
+  </section>
+</div>
+
+<style>
+.dash-head-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.dash-top-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  padding: 6px;
+  border-radius: 14px;
+  box-shadow: var(--shadow-sm);
+  flex-shrink: 0;
+}
+.dash-uni-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  padding: 7px 12px;
+  border-radius: 10px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all .16s ease;
+  max-width: 210px;
+}
+.dash-uni-pill:hover {
+  background: var(--blue-soft);
+  color: var(--ink);
+}
+.dash-uni-pill.active {
+  background: var(--blue);
+  color: var(--on-blue);
+  box-shadow: 0 3px 10px rgba(124, 101, 172, 0.25);
+}
+.pill-badge {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  flex-shrink: 0;
+}
+.pill-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dash-countdown-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 18px 22px;
+  flex-wrap: wrap;
+  background: linear-gradient(120deg, var(--surface) 0%, var(--blue-soft) 100%);
+}
+.dash-cd-right {
+  text-align: right;
+  display: grid;
+  gap: 8px;
+  justify-items: end;
+}
+@media(max-width: 680px) {
+  .dash-cd-right {
+    text-align: left;
+    justify-items: start;
+  }
+  .dash-uni-pill {
+    max-width: 145px;
+  }
+}
+</style>
+
+<script>
+function toggleCdMode(btn) {
+  const mainCd = document.querySelector('.dash-countdown-card .cd[data-iso]');
+  if (!mainCd) return;
+  const compact = mainCd.dataset.cdCompact === '1';
+  mainCd.dataset.cdCompact = compact ? '0' : '1';
+  if (btn) {
+    btn.textContent = compact ? 'สลับมุมมองวัน' : 'สลับมุมมองละเอียด';
+  }
+}
+</script>
+{% endblock %}

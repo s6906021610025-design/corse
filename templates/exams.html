@@ -1,0 +1,213 @@
+{% extends 'base.html' %}
+{% from '_m.html' import conflict_note with context %}
+{% block title %}ตารางสอบและนับถอยหลัง - สมุดเรียน{% endblock %}
+{% block content %}
+
+{% set p0 = parts[0] if parts and parts|length > 0 else [] %}
+{% set p1 = parts[1] if parts and parts|length > 1 else [] %}
+{% set all_exams = exams if exams is defined and exams else (p0 + p1) %}
+{% set conflict_count = all_exams | selectattr('bad') | list | length %}
+
+<div class="head">
+  <h1>🗓️ ตารางสอบและนับถอยหลัง</h1>
+  <p>ติดตามวัน เวลา สถานที่สอบ และเวลานับถอยหลังแยกตามมหาวิทยาลัย พร้อมตรวจวันสอบชนกันอัตโนมัติ</p>
+</div>
+
+{{ conflict_note(msgs) }}
+
+<section class="sec" style="padding-top:12px;">
+  <div class="stat dash-stat-grid">
+    <div class="dash-stat-card">
+      <span>📌 สอบทั้งหมด</span>
+      <b>{{ all_exams|length }} รายการ</b>
+    </div>
+    <div class="dash-stat-card">
+      <span>🏫 มหาวิทยาลัยที่ 1</span>
+      <b>{{ p0|length }} รายการ</b>
+    </div>
+    <div class="dash-stat-card">
+      <span>🏫 มหาวิทยาลัยที่ 2</span>
+      <b>{{ p1|length }} รายการ</b>
+    </div>
+    <div class="dash-stat-card">
+      <span>⚠️ วันสอบชนกัน</span>
+      <b style="color: {{ 'var(--red)' if conflict_count > 0 else 'var(--green)' }};">{{ conflict_count }}</b>
+    </div>
+  </div>
+</section>
+
+<section class="sec exm-toolbar-card">
+  <div class="exm-controls">
+    <div class="seg" role="group" aria-label="เลือกดูตามมหาวิทยาลัย">
+      <button type="button" class="on" data-slot-filter="all" onclick="setSlotFilter('all', this)">ทั้งหมด ({{ all_exams|length }})</button>
+      <button type="button" data-slot-filter="0" onclick="setSlotFilter('0', this)">มหาวิทยาลัยที่ 1 ({{ p0|length }})</button>
+      <button type="button" data-slot-filter="1" onclick="setSlotFilter('1', this)">มหาวิทยาลัยที่ 2 ({{ p1|length }})</button>
+    </div>
+
+    <div class="exm-quick-chips" role="group" aria-label="กรองสถานะวันสอบ">
+      <button type="button" class="btn sm pri" data-status-filter="all" onclick="setStatusFilter('all', this)">ทุกสถานะ</button>
+      <button type="button" class="btn sm" data-status-filter="upcoming" onclick="setStatusFilter('upcoming', this)">กำลังจะถึง</button>
+      <button type="button" class="btn sm" data-status-filter="bad" onclick="setStatusFilter('bad', this)">วันชนกัน</button>
+    </div>
+  </div>
+
+  <div class="rowf" style="margin-top:14px;">
+    <label>
+      <span>ค้นหารหัสวิชา ชื่อวิชา หรือสถานที่สอบ</span>
+      <input type="search" id="exm-search" placeholder="พิมพ์ค้นหา เช่น IT101, กลางภาค หรืออาคารสอบ..." oninput="applyExamFilters()">
+    </label>
+  </div>
+</section>
+
+{% set slot_sections = [
+  (0, 'มหาวิทยาลัยที่ 1', p0),
+  (1, 'มหาวิทยาลัยที่ 2', p1)
+] %}
+
+{% for s_idx, s_label, s_list in slot_sections %}
+<section class="sec exm-slot-section" data-slot-section="{{ s_idx }}">
+  <h2>
+    <span>🎓 {{ s_label }}</span>
+    <small>{{ s_list|length }} รายการ</small>
+  </h2>
+
+  {% if s_list %}
+  <div class="sheet exm-list" style="padding: 8px 16px;">
+    {% for e in s_list %}
+    {% set place = e.room or e.place or e.loc or e.location or '' %}
+    {% set is_past = (today_iso is defined and e.d and e.d < today_iso) %}
+    {% set is_first_upcoming = (loop.first and not is_past) %}
+    <div class="li exm-item {{ 'bad' if e.bad }} {{ 'exm-next-glow' if is_first_upcoming }} {{ 'done' if is_past }}"
+         data-slot="{{ s_idx }}"
+         data-past="{{ '1' if is_past else '0' }}"
+         data-bad="{{ '1' if e.bad else '0' }}"
+         data-search="{{ (e.code ~ ' ' ~ (e.title or '') ~ ' ' ~ (e.kind or '') ~ ' ' ~ place ~ ' ' ~ s_label)|lower }}">
+      <div class="grow">
+        <div class="exm-title-row">
+          {% if is_first_upcoming %}<span class="tag mark">⚡ สอบถัดไป</span>{% endif %}
+          <span class="tag">{{ e.kind }}</span>
+          <b class="t">{{ e.code }}</b>
+          {% if e.title %}<span>{{ e.title }}</span>{% endif %}
+          {% if e.bad %}<span class="tag red">วันสอบชนกัน</span>{% endif %}
+          {% if is_past %}<span class="tag green">ผ่านไปแล้ว</span>{% endif %}
+        </div>
+        <div class="muted small exm-meta">
+          <span>📅 {{ e.d|thdate }}</span>
+          {% if e.s %}<span>• ⏰ {{ e.s }} น.</span>{% endif %}
+          {% if place %}
+            <span>• 📍 <strong style="color: var(--ink);">{{ place }}</strong></span>
+          {% else %}
+            <span>• <span class="muted">ยังไม่ระบุสถานที่สอบ</span></span>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="exm-right">
+        <span class="cd tag mark" data-iso="{{ e.iso }}"></span>
+        <a href="{{ url_for('courses.index') }}" class="btn sm ghost">จัดการวิชา</a>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="sheet exm-empty">
+    <p class="muted" style="margin:0 0 10px;">ยังไม่มีรายการสอบสำหรับ{{ s_label }}</p>
+    <a href="{{ url_for('courses.index') }}" class="btn sm pri">+ เพิ่มวันสอบที่หน้ารายวิชา</a>
+  </div>
+  {% endif %}
+</section>
+{% endfor %}
+
+<style>
+.exm-toolbar-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 18px 20px;
+  box-shadow: var(--shadow-sm);
+}
+.exm-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.exm-quick-chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.exm-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.exm-meta {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+.exm-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.exm-next-glow {
+  background: linear-gradient(90deg, var(--blue-soft) 0%, transparent 100%);
+  border-left: 4px solid var(--blue);
+  padding-left: 12px !important;
+  border-radius: 10px;
+}
+.exm-empty {
+  text-align: center;
+  padding: 24px 18px;
+}
+</style>
+
+<script>
+let activeSlotFilter = 'all';
+let activeStatusFilter = 'all';
+
+function setSlotFilter(slotVal, btn) {
+  activeSlotFilter = slotVal;
+  document.querySelectorAll('[data-slot-filter]').forEach((b) => b.classList.remove('on'));
+  if (btn) btn.classList.add('on');
+
+  document.querySelectorAll('.exm-slot-section').forEach((sec) => {
+    const sAttr = sec.getAttribute('data-slot-section');
+    sec.style.display = (slotVal === 'all' || slotVal === sAttr) ? '' : 'none';
+  });
+  applyExamFilters();
+}
+
+function setStatusFilter(statusVal, btn) {
+  activeStatusFilter = statusVal;
+  document.querySelectorAll('[data-status-filter]').forEach((b) => {
+    b.classList.remove('pri');
+  });
+  if (btn) btn.classList.add('pri');
+  applyExamFilters();
+}
+
+function applyExamFilters() {
+  const q = (document.getElementById('exm-search')?.value || '').trim().toLowerCase();
+  document.querySelectorAll('.exm-item').forEach((row) => {
+    const hay = row.getAttribute('data-search') || '';
+    const isPast = row.getAttribute('data-past') === '1';
+    const isBad = row.getAttribute('data-bad') === '1';
+
+    const matchSearch = !q || hay.includes(q);
+    let matchStatus = true;
+    if (activeStatusFilter === 'upcoming') matchStatus = !isPast;
+    else if (activeStatusFilter === 'bad') matchStatus = isBad;
+
+    row.style.display = (matchSearch && matchStatus) ? '' : 'none';
+  });
+}
+</script>
+{% endblock %}

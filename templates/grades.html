@@ -1,0 +1,509 @@
+{% extends 'base.html' %}
+{% block title %}คำนวณเกรดและเกียรตินิยม - สมุดเรียน{% endblock %}
+{% block content %}
+
+<div class="head">
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+    <div>
+      <h1>🎓 คำนวณเกรดเฉลี่ย & เกียรตินิยม</h1>
+      <p>ใส่เกรดรายวิชาแยกตามปีการศึกษาและเทอม คำนวณ GPAX สะสม หน่วยกิตที่เรียนแล้ว และเป้าหมายเกียรตินิยม</p>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <a href="{{ url_for('courses.index') }}" class="btn ghost sm">+ เพิ่มรายวิชา</a>
+      <a href="{{ url_for('grades.retake') }}" class="btn">🛠️ แผนซ่อม & ภาคฤดูร้อน</a>
+    </div>
+  </div>
+</div>
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+    {% for cat, msg in messages %}
+      <div class="note {{ 'err' if cat == 'err' else 'ok' }}" role="status">{{ msg }}</div>
+    {% endfor %}
+  {% endif %}
+{% endwith %}
+
+<!-- ==================== สรุป GPAX, หน่วยกิตที่เรียนแล้ว และหน่วยกิตคงเหลือ ==================== -->
+<section class="sec" style="padding-top:10px;">
+  <div class="stat dash-stat-grid">
+    <div class="dash-stat-card">
+      <span>🌟 เกรดเฉลี่ยสะสม (GPAX)</span>
+      <b id="stat-gpax" style="color:var(--blue);font-size:24px;">{{ st.gpax|f2 if st.gpax is not none else '-' }}</b>
+      <small id="stat-term-gpa" class="muted" style="display:block;margin-top:2px;">
+        GPA เทอมที่เลือก: {{ st.term|f2 if st.term is not none else '-' }}
+      </small>
+    </div>
+    <div class="dash-stat-card">
+      <span>✅ หน่วยกิตที่เรียนผ่านแล้ว</span>
+      <b id="stat-earned-cr" style="color:var(--green);">{{ ((cfg.cr or 0) + (st.earned or 0))|n }} นก.</b>
+      <small id="stat-graded-cr" class="muted" style="display:block;margin-top:2px;">คิดเกรดในระบบ: {{ (st.graded or 0)|n }} นก.</small>
+    </div>
+    <div class="dash-stat-card">
+      <span>⏳ หน่วยกิตที่เหลืออยู่</span>
+      <b id="stat-rem-cr">{{ (st.rem or 0)|n }} นก.</b>
+      <small class="muted" style="display:block;margin-top:2px;">จากหลักสูตรทั้งหมด {{ (cfg.tot or 130)|n }} นก. ({{ prog_pct }}%)</small>
+    </div>
+    <div class="dash-stat-card">
+      <span>🏫 มหาวิทยาลัยที่เลือก</span>
+      <b style="font-size:15px;">{{ (prof.uni or 'มหาวิทยาลัยที่ ' ~ (slot + 1))|short }}</b>
+      <small class="muted" style="display:block;margin-top:2px;">สล็อต ม.{{ slot + 1 }}</small>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== กรอกเกรดตามวิชาในแต่ละเทอมของแต่ละปีการศึกษา ==================== -->
+<section class="sec crs-form-card">
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
+    <div>
+      <h2 style="margin:0;"><span>📝 ใส่เกรดรายวิชาตามปีการศึกษา & ภาคเรียน</span></h2>
+      <p class="muted small" style="margin:4px 0 0;">เลือกเกรดของแต่ละวิชาในแต่ละเทอม ระบบจะคำนวณเกรดเฉลี่ยสะสมและเกียรตินิยมให้อัตโนมัติ</p>
+    </div>
+
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <label style="display:flex;align-items:center;gap:6px;background:var(--paper);border:1px solid var(--line);padding:6px 10px;border-radius:10px;font-size:13px;">
+        <span>📅 ปีการศึกษา:</span>
+        <select id="filter-acad-year" onchange="recalcAllGrades()" style="border:0;background:transparent;font-weight:700;color:var(--ink);">
+          <option value="ALL" selected>ทุกปีการศึกษา</option>
+          <option value="2566">2566</option>
+          <option value="2567">2567</option>
+          <option value="2568">2568</option>
+          <option value="2569">2569</option>
+          <option value="2570">2570</option>
+        </select>
+      </label>
+
+      <label style="display:flex;align-items:center;gap:6px;background:var(--paper);border:1px solid var(--line);padding:6px 10px;border-radius:10px;font-size:13px;">
+        <span>📘 ภาคเรียน:</span>
+        <select id="filter-term-select" onchange="recalcAllGrades()" style="border:0;background:transparent;font-weight:700;color:var(--ink);">
+          <option value="ALL" selected>ทุกเทอม (รวมสะสม)</option>
+          <option value="1">เทอม 1</option>
+          <option value="2">เทอม 2</option>
+          <option value="S">ภาคฤดูร้อน</option>
+        </select>
+      </label>
+    </div>
+  </div>
+
+  <!-- ตั้งค่าหน่วยกิตหลักสูตรทั้งหมด & หน่วยกิตสะสมเดิม -->
+  <form method="post" action="{{ url_for('grades.cfg', term=term) }}" class="fg" style="background:var(--paper);padding:12px 16px;border-radius:12px;border:1px solid var(--line);margin-bottom:16px;">
+    <input type="hidden" name="_t" value="{{ csrf }}">
+    <input type="hidden" name="t1" id="cfg-t1-hidden" value="{{ t1 }}">
+    <input type="hidden" name="t2" id="cfg-t2-hidden" value="{{ t2 }}">
+    <label>
+      <span>หน่วยกิตทั้งหมดตามหลักสูตร</span>
+      <input type="number" step="1" min="1" max="300" name="tot" id="inp-tot-cr" value="{{ (cfg.tot or 130)|int }}" oninput="recalcAllGrades()">
+    </label>
+    <label>
+      <span>หน่วยกิตสะสมเดิม (ก่อนเข้าระบบ)</span>
+      <input type="number" step="0.5" min="0" max="300" name="cr" id="inp-base-cr" value="{{ cfg.cr or 0 }}" oninput="recalcAllGrades()">
+    </label>
+    <label>
+      <span>GPAX เดิม (ก่อนเข้าระบบ)</span>
+      <input type="number" step="0.01" min="0" max="4" name="gpa" id="inp-base-gpa" value="{{ cfg.gpa or 0 }}" oninput="recalcAllGrades()">
+    </label>
+    <div style="display:flex;align-items:flex-end;">
+      <button type="submit" class="btn sm" style="width:100%;">💾 บันทึกโครงสร้างหน่วยกิต</button>
+    </div>
+  </form>
+
+  {% if all_courses %}
+    <form method="post" action="{{ url_for('grades.save_bulk') }}" id="grade-entry-form">
+      <input type="hidden" name="_t" value="{{ csrf }}">
+      <input type="hidden" name="term" value="{{ term }}">
+      <div class="sheet" style="padding:6px 14px;overflow-x:auto;">
+        <table style="width:100%;border-collapse:collapse;min-width:640px;">
+          <thead>
+            <tr style="border-bottom:1.5px solid var(--line);text-align:left;font-size:12.5px;color:var(--muted);">
+              <th style="padding:10px 8px;">ปีการศึกษา</th>
+              <th style="padding:10px 8px;">เทอม</th>
+              <th style="padding:10px 8px;">รหัสวิชา & ชื่อวิชา</th>
+              <th style="padding:10px 8px;text-align:center;">หน่วยกิต</th>
+              <th style="padding:10px 8px;text-align:center;">เกรดที่ได้</th>
+              <th style="padding:10px 8px;text-align:right;">แต้มระดับคะแนน</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for c in all_courses %}
+            <tr class="grade-row" data-cid="{{ c.id }}" data-credits="{{ c.credits or 0 }}" style="border-bottom:1px solid var(--line);">
+              <td style="padding:10px 8px;width:110px;">
+                <select name="year_{{ c.id }}" class="row-year" onchange="recalcAllGrades()" style="padding:5px 8px;border-radius:8px;font-size:13px;">
+                  {% for y in ['2566', '2567', '2568', '2569', '2570'] %}
+                    <option value="{{ y }}" {% if (c.acad_year or '2568')|string == y %}selected{% endif %}>{{ y }}</option>
+                  {% endfor %}
+                </select>
+              </td>
+              <td style="padding:10px 8px;width:120px;">
+                <select name="term_{{ c.id }}" class="row-term" onchange="recalcAllGrades()" style="padding:5px 8px;border-radius:8px;font-size:13px;">
+                  <option value="1" {% if (c.term or '1') == '1' %}selected{% endif %}>เทอม 1</option>
+                  <option value="2" {% if c.term == '2' %}selected{% endif %}>เทอม 2</option>
+                  <option value="S" {% if c.term == 'S' %}selected{% endif %}>ฤดูร้อน</option>
+                </select>
+              </td>
+              <td style="padding:10px 8px;">
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  <b>{{ c.code }}</b>
+                  <span>{{ c.title or 'ไม่มีชื่อวิชา' }}</span>
+                  {% if c.cat %}<span class="tag">{{ c.cat }}</span>{% endif %}
+                </div>
+              </td>
+              <td style="padding:10px 8px;text-align:center;font-weight:600;">
+                {{ (c.credits|default(0))|n }}
+              </td>
+              <td style="padding:10px 8px;text-align:center;width:125px;">
+                <select name="grade_{{ c.id }}" class="row-grade" onchange="recalcAllGrades()" style="padding:6px 10px;border-radius:9px;font-weight:700;text-align:center;">
+                  <option value="" {% if not c.grade %}selected{% endif %}>-- รอเกรด --</option>
+                  {% for g_label in grades %}
+                    <option value="{{ g_label }}" {% if c.grade == g_label %}selected{% endif %}>{{ g_label }}</option>
+                  {% endfor %}
+                </select>
+              </td>
+              <td class="row-points" style="padding:10px 8px;text-align:right;font-weight:600;color:var(--muted);">
+                -
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:14px;">
+        <div id="term-summary-pills" style="display:flex;gap:8px;flex-wrap:wrap;"></div>
+        <button type="submit" class="btn pri">💾 บันทึกเกรดทั้งหมดลงระบบ</button>
+      </div>
+    </form>
+  {% else %}
+    <div class="sheet" style="text-align:center;padding:24px;">
+      <p class="muted" style="margin:0;">ยังไม่มีรายวิชาในมหาวิทยาลัยนี้ กรุณาเพิ่มรายวิชาที่หน้า <a href="{{ url_for('courses.index') }}"><b>จัดการรายวิชา</b></a> ก่อนครับ</p>
+    </div>
+  {% endif %}
+</section>
+
+<!-- ==================== เส้นทางสู่เกียรตินิยมอันดับ 1 & อันดับ 2 ==================== -->
+<section class="sec">
+  <div class="honor-showcase">
+    <div class="honor-header">
+      <div>
+        <div class="honor-eyebrow">✨ ACADEMIC HONORS TRACKER</div>
+        <h2 style="margin:4px 0 2px;font-size:19px;">🏆 เส้นทางสู่เกียรตินิยมอันดับ 1 & อันดับ 2</h2>
+        <p class="muted small" style="margin:0;">เหลืออีก <b id="honor-rem-text">{{ (st.rem or 0)|n }} หน่วยกิต</b> จะครบตามโครงสร้างหลักสูตร</p>
+      </div>
+      <div class="honor-rem-pill">
+        <span>📚 หน่วยกิตคงเหลือ</span>
+        <b id="honor-rem-pill-val">{{ (st.rem or 0)|n }} นก.</b>
+      </div>
+    </div>
+
+    <div class="honor-grid">
+      <!-- อันดับ 1 -->
+      <div class="honor-card gold" id="honor-card-1">
+        <div class="honor-card-top">
+          <div class="honor-title-wrap">
+            <div class="honor-medal">👑</div>
+            <div>
+              <div class="honor-rank-title">เกียรตินิยมอันดับ 1</div>
+              <div class="muted small">เกียรตินิยมสูงสุด (ต้องไม่ติด F)</div>
+            </div>
+          </div>
+          <span class="honor-status-badge progress" id="h1-badge">กำลังคำนวณ...</span>
+        </div>
+
+        <div class="honor-metrics">
+          <div class="honor-metric-box">
+            <span class="muted small">GPAX ปัจจุบัน</span>
+            <b class="honor-gpa-val" id="h1-cur">-</b>
+          </div>
+          <div class="honor-metric-arrow">→</div>
+          <div class="honor-metric-box target">
+            <span class="muted small">เกณฑ์เป้าหมาย</span>
+            <b class="honor-target-val" id="h1-target">{{ t1|f2 }}</b>
+          </div>
+        </div>
+
+        <div>
+          <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:5px;">
+            <span class="muted">ความคืบหน้าสู่เป้าหมาย</span>
+            <b id="h1-pct-text">0%</b>
+          </div>
+          <div class="honor-progress-track">
+            <div class="honor-progress-fill" id="h1-bar" style="width: 0%;"></div>
+          </div>
+        </div>
+
+        <div class="honor-insight active" id="h1-insight">กำลังวิเคราะห์...</div>
+      </div>
+
+      <!-- อันดับ 2 -->
+      <div class="honor-card silver" id="honor-card-2">
+        <div class="honor-card-top">
+          <div class="honor-title-wrap">
+            <div class="honor-medal">🥈</div>
+            <div>
+              <div class="honor-rank-title">เกียรตินิยมอันดับ 2</div>
+              <div class="muted small">เกียรตินิยมระดับดีเยี่ยม (ต้องไม่ติด F)</div>
+            </div>
+          </div>
+          <span class="honor-status-badge progress" id="h2-badge">กำลังคำนวณ...</span>
+        </div>
+
+        <div class="honor-metrics">
+          <div class="honor-metric-box">
+            <span class="muted small">GPAX ปัจจุบัน</span>
+            <b class="honor-gpa-val" id="h2-cur">-</b>
+          </div>
+          <div class="honor-metric-arrow">→</div>
+          <div class="honor-metric-box target">
+            <span class="muted small">เกณฑ์เป้าหมาย</span>
+            <b class="honor-target-val" id="h2-target">{{ t2|f2 }}</b>
+          </div>
+        </div>
+
+        <div>
+          <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:5px;">
+            <span class="muted">ความคืบหน้าสู่เป้าหมาย</span>
+            <b id="h2-pct-text">0%</b>
+          </div>
+          <div class="honor-progress-track">
+            <div class="honor-progress-fill" id="h2-bar" style="width: 0%;"></div>
+          </div>
+        </div>
+
+        <div class="honor-insight active" id="h2-insight">กำลังวิเคราะห์...</div>
+      </div>
+    </div>
+
+    <div class="honor-settings-bar">
+      <div class="honor-settings-label">
+        <b>⚙️ ปรับเกณฑ์เกียรตินิยมตามหลักสูตรของคุณ</b>
+        <span class="muted small">เช่น 3.60 / 3.25 หรือ 3.50 / 3.25</span>
+      </div>
+      <form method="post" action="{{ url_for('grades.cfg', term=term) }}" class="honor-settings-form">
+        <input type="hidden" name="_t" value="{{ csrf }}">
+        <input type="hidden" name="cr" value="{{ cfg.cr or 0 }}">
+        <input type="hidden" name="gpa" value="{{ cfg.gpa or 0 }}">
+        <input type="hidden" name="tot" value="{{ cfg.tot or 130 }}">
+        <label class="honor-input-group">
+          <span>👑 อันดับ 1</span>
+          <input type="number" step="0.01" min="0" max="4" name="t1" id="inp-t1" value="{{ t1 }}" oninput="recalcAllGrades()" required>
+        </label>
+        <label class="honor-input-group">
+          <span>🥈 อันดับ 2</span>
+          <input type="number" step="0.01" min="0" max="4" name="t2" id="inp-t2" value="{{ t2 }}" oninput="recalcAllGrades()" required>
+        </label>
+        <button type="submit" class="btn pri">💾 บันทึกเกณฑ์</button>
+      </form>
+    </div>
+  </div>
+</section>
+
+<style>
+  .honor-showcase { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 22px 24px; box-shadow: var(--shadow-md); display: grid; gap: 18px; }
+  .honor-header { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; padding-bottom: 14px; border-bottom: 1px dashed var(--line); }
+  .honor-eyebrow { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; color: var(--blue); }
+  .honor-rem-pill { display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-radius: 12px; background: var(--blue-soft); border: 1px solid rgba(124, 58, 237, 0.22); font-size: 13px; }
+  .honor-rem-pill b { font-size: 16px; color: var(--blue); }
+  .honor-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 16px; }
+  .honor-card { border-radius: 16px; padding: 18px 20px; border: 1.5px solid var(--line); background: var(--paper); display: grid; gap: 14px; }
+  .honor-card.gold { border-color: rgba(245, 158, 11, 0.45); background: linear-gradient(145deg, rgba(254, 243, 199, 0.35), var(--paper) 60%); }
+  .honor-card.silver { border-color: rgba(139, 92, 246, 0.38); background: linear-gradient(145deg, rgba(237, 233, 254, 0.4), var(--paper) 60%); }
+  .honor-card.is-reached { border-color: var(--green); box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.12); }
+  .honor-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .honor-title-wrap { display: flex; align-items: center; gap: 11px; }
+  .honor-medal { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; font-size: 22px; flex-shrink: 0; }
+  .honor-card.gold .honor-medal { background: linear-gradient(135deg, #fde68a, #f59e0b); }
+  .honor-card.silver .honor-medal { background: linear-gradient(135deg, #e2e8f0, #94a3b8); }
+  .honor-rank-title { font-weight: 700; font-size: 16px; color: var(--ink); }
+  .honor-status-badge { font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; white-space: nowrap; }
+  .honor-status-badge.reached { background: rgba(34, 197, 94, 0.16); color: var(--green); }
+  .honor-status-badge.progress { background: var(--blue-soft); color: var(--blue); }
+  .honor-status-badge.impossible { background: rgba(239, 68, 68, 0.14); color: var(--red); }
+  .honor-metrics { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; }
+  .honor-metric-box { display: grid; gap: 2px; }
+  .honor-metric-box.target { text-align: right; }
+  .honor-gpa-val, .honor-target-val { font-size: 22px; font-weight: 700; line-height: 1.1; }
+  .honor-card.gold .honor-target-val { color: #d97706; }
+  .honor-card.silver .honor-target-val { color: var(--blue); }
+  .honor-progress-track { height: 10px; border-radius: 999px; background: var(--line); overflow: hidden; }
+  .honor-progress-fill { height: 100%; border-radius: 999px; transition: width .35s ease; }
+  .honor-card.gold .honor-progress-fill { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+  .honor-card.silver .honor-progress-fill { background: linear-gradient(90deg, var(--blue), #a78bfa); }
+  .honor-progress-fill.reached { background: linear-gradient(90deg, #16a34a, #4ade80) !important; }
+  .honor-insight { padding: 11px 14px; border-radius: 12px; font-size: 13px; line-height: 1.45; }
+  .honor-insight.active { background: var(--surface); border: 1px solid var(--line); }
+  .honor-insight.reached { background: rgba(34, 197, 94, 0.12); border: 1px solid rgba(34, 197, 94, 0.3); }
+  .honor-insight.impossible { background: rgba(239, 68, 68, 0.09); border: 1px solid rgba(239, 68, 68, 0.25); }
+  .honor-need-chip { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; background: var(--blue-soft); color: var(--blue); }
+  .honor-settings-bar { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; padding: 14px 16px; border-radius: 14px; background: var(--paper); border: 1px solid var(--line); }
+  .honor-settings-form { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .honor-input-group { display: flex; align-items: center; gap: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 4px 10px; font-size: 12.5px; font-weight: 600; }
+  .honor-input-group input { width: 68px; border: 0; background: transparent; padding: 4px; font-weight: 700; text-align: center; color: var(--ink); }
+</style>
+
+<script>
+  const GRADE_POINTS = { 'A': 4.0, 'B+': 3.5, 'B': 3.0, 'C+': 2.5, 'C': 2.0, 'D+': 1.5, 'D': 1.0, 'F': 0.0 };
+  const TERM_LABELS = { '1': 'เทอม 1', '2': 'เทอม 2', 'S': 'ฤดูร้อน' };
+
+  function updateHonorCard(num, target, gpax, gradedCr, totalPoints, remCr, hasF) {
+    const card = document.getElementById(`honor-card-${num}`);
+    const badge = document.getElementById(`h${num}-badge`);
+    const curEl = document.getElementById(`h${num}-cur`);
+    const tgtEl = document.getElementById(`h${num}-target`);
+    const pctEl = document.getElementById(`h${num}-pct-text`);
+    const barEl = document.getElementById(`h${num}-bar`);
+    const insEl = document.getElementById(`h${num}-insight`);
+
+    tgtEl.textContent = target.toFixed(2);
+    curEl.textContent = gradedCr > 0 ? gpax.toFixed(2) : '-';
+
+    const rawPct = (gradedCr > 0 && target > 0) ? Math.min(100, Math.max(0, (gpax / target) * 100)) : 0;
+    pctEl.textContent = `${Math.round(rawPct)}%`;
+    barEl.style.width = `${rawPct}%`;
+
+    card.classList.remove('is-reached');
+    barEl.classList.remove('reached');
+    badge.className = 'honor-status-badge progress';
+    insEl.className = 'honor-insight active';
+
+    if (gradedCr <= 0) {
+      badge.textContent = 'รอข้อมูลเกรด';
+      insEl.innerHTML = 'เลือกเกรดในตารางด้านบน เพื่อคำนวณเกรดเฉลี่ยที่ต้องทำเพิ่มสำหรับเกียรตินิยม';
+      return;
+    }
+
+    if (hasF) {
+      badge.className = 'honor-status-badge impossible';
+      badge.textContent = '⚠️ มีรายวิชาติด F';
+      insEl.className = 'honor-insight impossible';
+      insEl.innerHTML = '<b>หมายเหตุ:</b> ผู้รับเกียรตินิยมต้องไม่เคยได้เกรด F ในรายวิชาใดเลย';
+      return;
+    }
+
+    if (remCr <= 0) {
+      if (gpax >= target) {
+        card.classList.add('is-reached');
+        barEl.classList.add('reached');
+        badge.className = 'honor-status-badge reached';
+        badge.textContent = '🎉 ถึงเกณฑ์แล้ว!';
+        insEl.className = 'honor-insight reached';
+        insEl.innerHTML = `<b>ยินดีด้วย!</b> GPAX (${gpax.toFixed(2)}) ถึงเกณฑ์เกียรตินิยมอันดับ ${num} แล้ว`;
+      } else {
+        badge.className = 'honor-status-badge impossible';
+        badge.textContent = 'ไม่ถึงเกณฑ์';
+        insEl.className = 'honor-insight impossible';
+        insEl.innerHTML = `หน่วยกิตครบหลักสูตรแล้ว แต่ GPAX ขาดอีก <b>${(target - gpax).toFixed(2)}</b>`;
+      }
+      return;
+    }
+
+    const needGpa = (target * (gradedCr + remCr) - totalPoints) / remCr;
+
+    if (gpax >= target && needGpa <= target) {
+      card.classList.add('is-reached');
+      barEl.classList.add('reached');
+      badge.className = 'honor-status-badge reached';
+      badge.textContent = '🎉 อยู่ในเกณฑ์แล้ว';
+      insEl.className = 'honor-insight reached';
+      insEl.innerHTML = `<b>ยอดเยี่ยมมาก!</b> ในอีก <b>${remCr} หน่วยกิต</b> ที่เหลือ ต้องรักษาเกรดเฉลี่ยให้ได้ไม่ต่ำกว่า <b>${Math.max(0, needGpa).toFixed(2)}</b>`;
+    } else if (needGpa > 4.0) {
+      badge.className = 'honor-status-badge impossible';
+      badge.textContent = '⚠️ เกิน 4.00';
+      insEl.className = 'honor-insight impossible';
+      insEl.innerHTML = `ในอีก <b>${remCr} หน่วยกิต</b> ที่เหลือ ต้องทำเกรดเฉลี่ยถึง <b>${needGpa.toFixed(2)}</b> (เกินเพดาน 4.00)`;
+    } else {
+      const safeMin = Math.max(0, needGpa);
+      badge.textContent = `🔥 ต้องทำเฉลี่ย ${safeMin.toFixed(2)}`;
+      insEl.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <span>ขาดอีก <b>${Math.max(0, target - gpax).toFixed(2)}</b> คะแนนเฉลี่ย</span>
+          <span class="honor-need-chip">ต้องทำเฉลี่ย <b>${safeMin.toFixed(2)}</b> / หน่วยกิตที่เหลือ</span>
+        </div>
+        <div class="small" style="margin-top:4px;">💡 ในอีก <b>${remCr} หน่วยกิต</b> ที่เหลือ ต้องทำเกรดเฉลี่ยให้ได้อย่างน้อย <b>${safeMin.toFixed(2)}</b></div>
+      `;
+    }
+  }
+
+  function recalcAllGrades() {
+    const filterYear = document.getElementById('filter-acad-year')?.value || 'ALL';
+    const filterTerm = document.getElementById('filter-term-select')?.value || 'ALL';
+    const totCr = parseFloat(document.getElementById('inp-tot-cr')?.value || '130') || 130;
+    const baseCr = parseFloat(document.getElementById('inp-base-cr')?.value || '0') || 0;
+    const baseGpa = parseFloat(document.getElementById('inp-base-gpa')?.value || '0') || 0;
+    const t1 = parseFloat(document.getElementById('inp-t1')?.value || '3.60') || 3.60;
+    const t2 = parseFloat(document.getElementById('inp-t2')?.value || '3.25') || 3.25;
+
+    document.getElementById('cfg-t1-hidden').value = t1;
+    document.getElementById('cfg-t2-hidden').value = t2;
+
+    let cumPts = baseCr * baseGpa;
+    let cumGradedCr = baseCr;
+    let cumEarnedCr = baseCr;
+    let hasF = false;
+    let termPts = 0;
+    let termCr = 0;
+    const byYearTerm = {};
+
+    document.querySelectorAll('.grade-row').forEach(row => {
+      const cr = parseFloat(row.dataset.credits || '0') || 0;
+      const y = row.querySelector('.row-year')?.value || '2568';
+      const t = row.querySelector('.row-term')?.value || '1';
+      const g = row.querySelector('.row-grade')?.value || '';
+      const ptsCell = row.querySelector('.row-points');
+
+      const matchY = (filterYear === 'ALL' || y === filterYear);
+      const matchT = (filterTerm === 'ALL' || t === filterTerm);
+      row.style.display = (matchY && matchT) ? '' : 'none';
+
+      if (g && Object.prototype.hasOwnProperty.call(GRADE_POINTS, g)) {
+        const pts = GRADE_POINTS[g] * cr;
+        if (ptsCell) {
+          ptsCell.textContent = `${pts.toFixed(1)} แต้ม`;
+          ptsCell.style.color = g === 'F' ? 'var(--red)' : 'var(--ink)';
+        }
+        cumPts += pts;
+        cumGradedCr += cr;
+        if (g === 'F') hasF = true;
+        else cumEarnedCr += cr;
+
+        const grpKey = `${y}-${t}`;
+        if (!byYearTerm[grpKey]) byYearTerm[grpKey] = { y, t, pts: 0, cr: 0 };
+        byYearTerm[grpKey].pts += pts;
+        byYearTerm[grpKey].cr += cr;
+
+        if (matchY && matchT) {
+          termPts += pts;
+          termCr += cr;
+        }
+      } else if (ptsCell) {
+        ptsCell.textContent = '-';
+        ptsCell.style.color = 'var(--muted)';
+      }
+    });
+
+    const gpax = cumGradedCr > 0 ? (cumPts / cumGradedCr) : 0;
+    const remCr = Math.max(0, totCr - cumEarnedCr);
+
+    document.getElementById('stat-gpax').textContent = cumGradedCr > 0 ? gpax.toFixed(2) : '-';
+    document.getElementById('stat-term-gpa').textContent = termCr > 0
+      ? `GPA ช่วงที่เลือก: ${(termPts / termCr).toFixed(2)} (${termCr} นก.)`
+      : 'GPA ช่วงที่เลือก: -';
+    document.getElementById('stat-earned-cr').textContent = `${cumEarnedCr} นก.`;
+    document.getElementById('stat-graded-cr').textContent = `คิดเกรดในระบบ: ${Math.max(0, cumGradedCr - baseCr)} นก.`;
+    document.getElementById('stat-rem-cr').textContent = `${remCr} นก.`;
+    document.getElementById('honor-rem-text').textContent = `${remCr} หน่วยกิต`;
+    document.getElementById('honor-rem-pill-val').textContent = `${remCr} นก.`;
+
+    const pillBox = document.getElementById('term-summary-pills');
+    if (pillBox) {
+      pillBox.innerHTML = Object.keys(byYearTerm).sort().map(k => {
+        const item = byYearTerm[k];
+        const gpaVal = item.cr > 0 ? (item.pts / item.cr).toFixed(2) : '-';
+        return `<span class="tag mark">ปี ${item.y} • ${TERM_LABELS[item.t] || item.t}: <b>GPA ${gpaVal}</b> (${item.cr} นก.)</span>`;
+      }).join('');
+    }
+
+    updateHonorCard(1, t1, gpax, cumGradedCr, cumPts, remCr, hasF);
+    updateHonorCard(2, t2, gpax, cumGradedCr, cumPts, remCr, hasF);
+  }
+
+  document.addEventListener('DOMContentLoaded', recalcAllGrades);
+</script>
+{% endblock %}

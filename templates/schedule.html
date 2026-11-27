@@ -1,0 +1,269 @@
+{% extends 'base.html' %}
+{% from '_m.html' import conflict_note with context %}
+{% block title %}ตารางเรียนรายสัปดาห์ - สมุดเรียน{% endblock %}
+{% block content %}
+
+{% set p0 = parts[0] if parts and parts|length > 0 else {} %}
+{% set p1 = parts[1] if parts and parts|length > 1 else {} %}
+
+<div class="head">
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+    <div>
+      <h1>📅 ตารางเรียนรายสัปดาห์</h1>
+      <p>ดูตารางเรียนแบบกริดหรือแยกตามวันของแต่ละมหาวิทยาลัย พร้อมตรวจสอบเวลาเรียนชนกันอัตโนมัติ</p>
+    </div>
+    <a href="{{ url_for('courses.index') }}" class="btn pri sm">+ จัดการเวลาเรียนในรายวิชา</a>
+  </div>
+</div>
+
+{{ conflict_note(msgs) }}
+
+<section class="sec" style="padding-top:10px;">
+  <div class="stat dash-stat-grid">
+    <div class="dash-stat-card">
+      <span>📚 คาบเรียนทั้งหมด</span>
+      <b>{{ total_classes or 0 }} คาบ</b>
+    </div>
+    <div class="dash-stat-card">
+      <span>🏫 มหาวิทยาลัยที่ 1</span>
+      <b>{{ p0.count or 0 }} คาบ</b>
+    </div>
+    <div class="dash-stat-card">
+      <span>🏫 มหาวิทยาลัยที่ 2</span>
+      <b>{{ p1.count or 0 }} คาบ</b>
+    </div>
+    <div class="dash-stat-card">
+      <span>📌 วันนี้</span>
+      <b>วัน{{ DAYS[today_wday] if today_wday is defined else '' }}</b>
+    </div>
+  </div>
+</section>
+
+<section class="sec sch-toolbar">
+  <div class="sch-controls">
+    <div class="seg" role="group" aria-label="เลือกมหาวิทยาลัย">
+      <button type="button" class="on" data-sch-slot="all" onclick="setSchSlot('all', this)">ทั้งหมด</button>
+      <button type="button" data-sch-slot="0" onclick="setSchSlot('0', this)">มหาวิทยาลัยที่ 1 ({{ p0.count or 0 }})</button>
+      <button type="button" data-sch-slot="1" onclick="setSchSlot('1', this)">มหาวิทยาลัยที่ 2 ({{ p1.count or 0 }})</button>
+    </div>
+
+    <div class="sch-view-chips" role="group" aria-label="เลือกรูปแบบการแสดงผล">
+      <button type="button" class="btn sm pri" data-sch-view="both" onclick="setSchView('both', this)">ตาราง + รายวัน</button>
+      <button type="button" class="btn sm" data-sch-view="grid" onclick="setSchView('grid', this)">เฉพาะตารางกริด</button>
+      <button type="button" class="btn sm" data-sch-view="list" onclick="setSchView('list', this)">เฉพาะรายการรายวัน</button>
+      <button type="button" class="btn sm" id="hl-today-btn" onclick="toggleTodayHighlight()">✨ ไฮไลต์วันนี้</button>
+    </div>
+  </div>
+</section>
+
+{% for part in parts %}
+{% set s_idx = part.slot %}
+{% set g_data = part.grid %}
+{% set col_map = dict(g_data.cols) if g_data and g_data.cols is defined else {} %}
+<section class="sec sch-part-section" data-sch-slot-sec="{{ s_idx }}">
+  <div class="sch-sec-head">
+    <h2>
+      <span>🎓 มหาวิทยาลัยที่ {{ s_idx + 1 }}</span>
+      <small>{{ part.count or 0 }} คาบต่อสัปดาห์</small>
+    </h2>
+    {% if slot != s_idx %}
+    <form method="post" action="{{ url_for('main.switch') }}" style="margin:0;">
+      <input type="hidden" name="_t" value="{{ csrf }}">
+      <input type="hidden" name="slot" value="{{ s_idx }}">
+      <button type="submit" class="btn ghost sm">สลับโปรไฟล์เป็นช่องนี้</button>
+    </form>
+    {% else %}
+    <span class="tag mark">โปรไฟล์ที่กำลังใช้งาน</span>
+    {% endif %}
+  </div>
+
+  {% if part.any and g_data %}
+    {% set grid_h = g_data.height if g_data.height is defined else 528 %}
+    <div class="sch-grid-block" style="margin-bottom:18px;">
+      <div class="scroll">
+        <div class="tt" style="--rows: {{ g_data.hrs|length if g_data.hrs is defined else 12 }};">
+          <div class="tt-h">เวลา</div>
+          {% for d in order %}
+            <div class="tt-h {{ 'sch-today-col' if today_wday is defined and d == today_wday }}" data-day-col="{{ d }}">
+              วัน{{ DAYS[d] }}
+              {% if today_wday is defined and d == today_wday %}<span class="tag mark" style="font-size:10px;padding:0 6px;margin-left:4px;">วันนี้</span>{% endif %}
+            </div>
+          {% endfor %}
+
+          <div class="tt-t" style="height: {{ grid_h }}px;">
+            {% if g_data.hrs is defined %}
+              {% for hr_lbl in g_data.hrs %}
+                <span style="top: {{ loop.index0 * 44 }}px;">{{ hr_lbl }}</span>
+              {% endfor %}
+            {% endif %}
+          </div>
+
+          {% for d in order %}
+            <div class="tt-c {{ 'sch-today-col' if today_wday is defined and d == today_wday }}"
+                 data-day-col="{{ d }}"
+                 style="height: {{ grid_h }}px;">
+              {% for blk in col_map.get(d, []) %}
+                <div class="blk k{{ blk.k if blk.k is defined else (loop.index0 % 6) }} {{ 'bad' if blk.bad }}"
+                     style="top: {{ blk.top }}px; height: {{ blk.h if blk.h is defined else 28 }}px;"
+                     title="{{ blk.code }} {{ blk.title or '' }} ({{ blk.st }}-{{ blk.en }})">
+                  <b>{{ blk.code }}</b>{% if blk.title %} {{ blk.title }}{% endif %}<br>
+                  <span class="small">{{ blk.st }} - {{ blk.en }}{% if blk.bad %} • ชนกัน!{% endif %}</span>
+                </div>
+              {% endfor %}
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
+    <div class="sch-list-block sheet" style="padding:10px 18px;">
+      {% for d in order %}
+        {% set d_classes = part.by_day.get(d, []) %}
+        <div class="sch-day-group {{ 'sch-today-row' if today_wday is defined and d == today_wday }}" data-day-row="{{ d }}">
+          <div class="sch-day-label">
+            <b>วัน{{ DAYS[d] }}</b>
+            <small class="muted">{{ d_classes|length }} คาบ</small>
+          </div>
+          {% if d_classes %}
+            <div class="sch-day-items">
+              {% for c in d_classes %}
+                {% set is_bad = cl and (c.id in cl) %}
+                <div class="li {{ 'bad' if is_bad }}" style="padding:8px 10px;">
+                  <div class="grow">
+                    <span class="tag">{{ c.st }} - {{ c.en }}</span>
+                    <b>{{ c.code }}</b> <span>{{ c.title or 'ไม่มีชื่อวิชา' }}</span>
+                    <span class="muted small">({{ c.credits|n }} นก.)</span>
+                    {% if is_bad %}<span class="tag red">เวลาชนกัน</span>{% endif %}
+                  </div>
+                </div>
+              {% endfor %}
+            </div>
+          {% else %}
+            <div class="muted small" style="padding:8px 10px;">ไม่มีคาบเรียน</div>
+          {% endif %}
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="sheet sch-empty">
+      <p class="muted" style="margin:0 0 10px;">ยังไม่มีตารางเรียนสำหรับมหาวิทยาลัยที่ {{ s_idx + 1 }}</p>
+      <a href="{{ url_for('courses.index') }}" class="btn sm pri">+ เพิ่มรายวิชาและเวลาเรียน</a>
+    </div>
+  {% endif %}
+</section>
+{% endfor %}
+
+<style>
+.sch-toolbar {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 16px 20px;
+  box-shadow: var(--shadow-sm);
+}
+.sch-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.sch-view-chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sch-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+.sch-sec-head h2 {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sch-day-group {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: 12px;
+  align-items: start;
+}
+.sch-day-group:last-child {
+  border-bottom: 0;
+}
+.sch-day-label {
+  padding-top: 6px;
+}
+.sch-day-label small {
+  display: block;
+}
+.sch-today-col {
+  background-color: rgba(124, 101, 172, 0.06);
+}
+.sch-today-row {
+  background: var(--blue-soft);
+  border-radius: 12px;
+  padding: 10px 12px !important;
+}
+.sch-empty {
+  text-align: center;
+  padding: 24px 18px;
+}
+@media(max-width:680px) {
+  .sch-day-group {
+    grid-template-columns: 1fr;
+  }
+}
+</style>
+
+<script>
+let todayHighlightOn = true;
+
+function setSchSlot(slotVal, btn) {
+  document.querySelectorAll('[data-sch-slot]').forEach((b) => b.classList.remove('on'));
+  if (btn) btn.classList.add('on');
+
+  document.querySelectorAll('.sch-part-section').forEach((sec) => {
+    const sAttr = sec.getAttribute('data-sch-slot-sec');
+    sec.style.display = (slotVal === 'all' || slotVal === sAttr) ? '' : 'none';
+  });
+}
+
+function setSchView(mode, btn) {
+  document.querySelectorAll('[data-sch-view]').forEach((b) => b.classList.remove('pri'));
+  if (btn) btn.classList.add('pri');
+
+  document.querySelectorAll('.sch-grid-block').forEach((el) => {
+    el.style.display = (mode === 'both' || mode === 'grid') ? '' : 'none';
+  });
+  document.querySelectorAll('.sch-list-block').forEach((el) => {
+    el.style.display = (mode === 'both' || mode === 'list') ? '' : 'none';
+  });
+}
+
+function toggleTodayHighlight() {
+  todayHighlightOn = !todayHighlightOn;
+  const btn = document.getElementById('hl-today-btn');
+  if (btn) btn.classList.toggle('pri', todayHighlightOn);
+
+  document.querySelectorAll('[data-day-col]').forEach((el) => {
+    if (el.classList.contains('sch-today-col') || todayHighlightOn) {
+      el.style.outline = todayHighlightOn && el.matches('.tt-c.sch-today-col') ? '2px solid rgba(124,101,172,.35)' : '';
+    }
+  });
+  document.querySelectorAll('[data-day-row]').forEach((el) => {
+    if (el.classList.contains('sch-today-row')) {
+      el.style.background = todayHighlightOn ? 'var(--blue-soft)' : '';
+    }
+  });
+}
+</script>
+{% endblock %}

@@ -1,0 +1,431 @@
+<!doctype html>
+{% from '_m.html' import icon, uname with context %}
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Course Flow">
+  <link rel="manifest" href="/manifest.json">
+  <title>{% block title %}สมุดเรียน{% endblock %} - Course Flow</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  
+  <script>
+    (function () {
+      const saved = localStorage.getItem('cf_theme');
+      if (saved === 'dark' || saved === 'light') {
+        document.documentElement.setAttribute('data-theme', saved);
+      }
+    })();
+  </script>
+</head>
+<body>
+  <div id="cf-scroll-bar" aria-hidden="true"></div>
+
+  <div class="app">
+    <aside class="spine" id="cf-sidebar">
+      <div class="brand-box">
+        <div class="brand-mark">
+          <img src="{{ url_for('static', filename='logo.png.png') }}" alt="Course Flow Logo">
+        </div>
+        <div>
+          <div class="brand-name">Course Flow</div>
+          <div class="brand-sub">Study & Grade Planner</div>
+        </div>
+        <button type="button" class="iconbtn mob-close" onclick="toggleDrawer(false)" aria-label="ปิดเมนู">✕</button>
+      </div>
+
+      <nav class="nav" aria-label="เมนูหลัก">
+        <a href="{{ url_for('main.index') }}" class="{{ 'on' if request.endpoint == 'main.index' }}">{{ icon('home') }}<span>หน้าหลัก</span></a>
+        <a href="{{ url_for('courses.index') }}" class="{{ 'on' if request.endpoint and request.endpoint.startswith('courses.') }}">{{ icon('book') }}<span>รายวิชา</span></a>
+        <a href="{{ url_for('schedule.index') }}" class="{{ 'on' if request.endpoint and request.endpoint.startswith('schedule.') }}">{{ icon('cal') }}<span>ตารางเรียน</span></a>
+        <a href="{{ url_for('exams.index') }}" class="{{ 'on' if request.endpoint and request.endpoint.startswith('exams.') }}">{{ icon('clock') }}<span>ตารางสอบ</span></a>
+        <a href="{{ url_for('study.index') }}" class="{{ 'on' if request.endpoint and request.endpoint.startswith('study.') }}">{{ icon('pen') }}<span>การเรียน & โฟกัส</span></a>
+        <a href="{{ url_for('grades.index') }}" class="{{ 'on' if request.endpoint and request.endpoint.startswith('grades.') }}">{{ icon('cap') }}<span>เกรด & แผนซ่อม</span></a>
+        <a href="{{ url_for('main.profile') }}" class="{{ 'on' if request.endpoint == 'main.profile' }}">{{ icon('user') }}<span>มหาวิทยาลัย</span></a>
+        <a href="{{ url_for('main.feedback') }}" class="{{ 'on' if request.endpoint == 'main.feedback' }}">{{ icon('spark') }}<span>คำแนะนำ & ติดต่อ</span></a>
+      </nav>
+
+      <div class="spine-foot">
+        <button type="button" class="btn ghost sm" style="width:100%;justify-content:center;" onclick="toggleAppTheme()">
+          {{ icon('moon') }}<span>สลับธีม Light / Dark</span>
+        </button>
+        {% if g.user %}
+        <div class="user-chip" title="{{ g.user.email }}">
+          <span class="user-dot"></span>
+          <span class="user-email">{{ g.user.email }}</span>
+        </div>
+        <form method="post" action="{{ url_for('auth.logout') }}" style="margin:0;">
+          <input type="hidden" name="_t" value="{{ csrf }}">
+          <button type="submit" class="btn ghost sm" style="width:100%;justify-content:center;color:#ffd6e5;">
+            {{ icon('out') }}<span>ออกจากระบบ</span>
+          </button>
+        </form>
+        {% endif %}
+      </div>
+    </aside>
+
+    <div class="main-wrap">
+      <header class="topbar">
+        <button type="button" class="iconbtn mob-open" onclick="toggleDrawer(true)" aria-label="เปิดเมนู">☰</button>
+        <div class="topbar-title">{% block topbar_title %}{% endblock %}</div>
+        <div class="topbar-actions">
+          <button type="button" class="iconbtn" onclick="toggleAppTheme()" aria-label="สลับธีมสว่างหรือมืด" title="สลับธีม (Alt + S)">
+            <svg class="ic i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+            <svg class="ic i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <main class="main">
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+
+  <button type="button" id="cf-top-btn" class="iconbtn cf-top-btn" onclick="window.scrollTo({top:0,behavior:'smooth'})" aria-label="เลื่อนกลับด้านบนสุด" title="กลับด้านบนสุด">↑</button>
+
+  <style>
+    #cf-scroll-bar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      height: 3px;
+      width: 0%;
+      background: linear-gradient(90deg, var(--blue), var(--mark), #a78bfa);
+      z-index: 999;
+      transition: width .1s linear;
+    }
+    .brand-box {
+      display: flex;
+      align-items: flex-start; /* จัดชิดด้านบน */
+      justify-content: flex-start; /* จัดชิดซ้าย */
+      gap: 8px;
+      padding: 0 4px 10px 0; /* ลดระยะห่างขอบบนซ้ายให้ชิดมุมมากขึ้น */
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    .brand-mark {
+      width: 32px; /* ปรับความกว้างโลโก้ให้เล็กลง (ปรับเลขได้ตามชอบ เช่น 24px - 32px) */
+      height: 32px; /* ปรับความสูงโลโก้ให้เล็กลง */
+      border-radius: 8px;
+      display: grid;
+      place-items: center;
+      background: linear-gradient(135deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.08));
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      flex-shrink: 0;
+      overflow: hidden;
+    }
+    .brand-mark img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover; /* แสดงรูปโลโก้เต็มสัดส่วน ไม่โดนซูมหรือตัดขอบ */
+    }
+    .brand-name {
+      font-weight: 700;
+      font-size: 15.5px;
+      color: #fff;
+      line-height: 1.2;
+    }
+    .brand-sub {
+      font-size: 11px;
+      color: var(--spine-dim);
+    }
+    .slot-switcher {
+      display: flex;
+      gap: 6px;
+      margin: 12px 0 6px;
+    }
+    .slot-btn {
+      width: 100%;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--spine-dim);
+      border-radius: 10px;
+      padding: 7px 8px;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      transition: all .16s ease;
+    }
+    .slot-btn span {
+      font-size: 11.5px;
+      font-weight: 600;
+    }
+    .slot-btn small {
+      font-size: 10.5px;
+      opacity: .85;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .slot-btn:hover {
+      background: rgba(255, 255, 255, 0.12);
+      color: #fff;
+    }
+    .slot-btn.on {
+      background: var(--mark);
+      color: var(--on-mark);
+      border-color: transparent;
+    }
+    .spine-foot {
+      margin-top: auto;
+      display: grid;
+      gap: 8px;
+      padding-top: 12px;
+      border-top: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    .user-chip {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 10px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.07);
+      font-size: 12px;
+      color: #fff;
+    }
+    .user-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: #4ade80;
+      flex-shrink: 0;
+    }
+    .user-email {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .main-wrap {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 24px 0;
+      gap: 12px;
+    }
+    .topbar-actions {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .mob-open, .mob-close {
+      display: none;
+    }
+    .cf-top-btn {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      z-index: 90;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(10px);
+      transition: all .2s ease;
+      box-shadow: var(--shadow-md);
+      background: var(--blue);
+      color: var(--on-blue);
+      border-color: var(--blue);
+    }
+    .cf-top-btn.show {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateY(0);
+    }
+    @media(max-width:860px) {
+      .mob-open, .mob-close {
+        display: inline-grid;
+      }
+      .spine {
+        position: fixed;
+        top: 0;
+        left: 0;
+        bottom: 0;
+        z-index: 200;
+        transform: translateX(-100%);
+        transition: transform .22s ease;
+      }
+      .spine.open {
+        transform: translateX(0);
+      }
+      .topbar {
+        padding: 12px 16px 0;
+      }
+    }
+  </style>
+
+  <script>
+    function toggleAppTheme() {
+      const cur = document.documentElement.getAttribute('data-theme');
+      const next = cur === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      localStorage.setItem('cf_theme', next);
+    }
+
+    function toggleDrawer(open) {
+      const sb = document.getElementById('cf-sidebar');
+      if (!sb) return;
+      if (typeof open === 'boolean') sb.classList.toggle('open', open);
+      else sb.classList.toggle('open');
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.altKey && (e.key === 's' || e.key === 'S')) {
+        e.preventDefault();
+        toggleAppTheme();
+      }
+    });
+
+    window.addEventListener('scroll', () => {
+      const bar = document.getElementById('cf-scroll-bar');
+      const topBtn = document.getElementById('cf-top-btn');
+      const h = document.documentElement.scrollHeight - window.innerHeight;
+      if (bar) {
+        const pct = h > 0 ? Math.min(100, (window.scrollY / h) * 100) : 0;
+        bar.style.width = `${pct}%`;
+      }
+      if (topBtn) {
+        topBtn.classList.toggle('show', window.scrollY > 280);
+      }
+    }, { passive: true });
+  </script>
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+
+<!-- กล่องแสดงแจ้งเตือนวันสอบมุมขวาล่าง -->
+<div id="cf-exam-toast-wrap" style="position:fixed;right:20px;bottom:72px;z-index:990;display:grid;gap:10px;max-width:360px;width:calc(100% - 40px);"></div>
+
+<script>
+  (function () {
+    const EXAM_ALERTS = {{ exam_alerts | tojson | safe if exam_alerts is defined else '[]' }};
+    const STORAGE_KEY = 'cf_dismissed_exam_alerts';
+
+    // ฟังก์ชันเช็กเวลาปัจจุบันของไทย (Asia/Bangkok) ว่าถึง 07:00 น. หรือยัง
+    function getThailandTimeInfo() {
+      const now = new Date();
+      const thString = now.toLocaleString('en-US', { timeZone: 'Asia/Bangkok' });
+      const thDate = new Date(thString);
+      return {
+        hour: thDate.getHours(),
+        dateStr: thDate.toISOString().slice(0, 10)
+      };
+    }
+
+    function getDismissed() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+      } catch {
+        return [];
+      }
+    }
+
+    function dismissAlert(key) {
+      const list = getDismissed();
+      if (!list.includes(key)) {
+        list.push(key);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+      }
+      const el = document.getElementById(`alert-${key}`);
+      if (el) el.remove();
+    }
+
+    function requestExamNotifyPermission() {
+      if (!('Notification' in window)) return;
+      Notification.requestPermission().then(perm => {
+        if (perm === 'granted') {
+          checkAndShowExamAlerts();
+        }
+      });
+    }
+
+    function checkAndShowExamAlerts() {
+      if (!EXAM_ALERTS.length) return;
+
+      const th = getThailandTimeInfo();
+      // เริ่มแจ้งเตือนตั้งแต่ 07:00 น. เวลาไทยเป็นต้นไป
+      if (th.hour < 7) return;
+
+      const dismissed = getDismissed();
+      const wrap = document.getElementById('cf-exam-toast-wrap');
+      if (!wrap) return;
+
+      EXAM_ALERTS.forEach(item => {
+        if (dismissed.includes(item.key)) return;
+        if (document.getElementById(`alert-${item.key}`)) return;
+
+        const isToday = item.type === 'today';
+        const badgeText = isToday ? '🚨 วันนี้มีสอบ!' : '⏰ อีก 3 วันจะถึงวันสอบ';
+        const borderColor = isToday ? 'var(--red, #ef4444)' : 'var(--blue, #7c3aed)';
+        const subjectText = `${item.code} ${item.title}`.trim();
+
+        // 1. แสดง Toast แจ้งเตือนในหน้าเว็บ
+        const card = document.createElement('div');
+        card.id = `alert-${item.key}`;
+        card.style.cssText = `
+          background: var(--surface, #fff);
+          color: var(--ink, #1f2937);
+          border: 1px solid var(--line, #e5e7eb);
+          border-left: 5px solid ${borderColor};
+          border-radius: 14px;
+          padding: 14px 16px;
+          box-shadow: 0 10px 25px rgba(0,0,0,0.14);
+          display: grid;
+          gap: 6px;
+          animation: fadeInUp .25s ease;
+        `;
+
+        const notifyBtnHtml = ('Notification' in window && Notification.permission === 'default')
+          ? `<button type="button" onclick="window._reqExamNotify()" class="btn ghost sm" style="font-size:11.5px;padding:4px 8px;">🔔 เปิดแจ้งเตือนบนจอ</button>`
+          : '';
+
+        card.innerHTML = `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <b style="font-size:13.5px;color:${borderColor};">${badgeText} (${item.kind})</b>
+            <button type="button" onclick="window._dismissExamAlert('${item.key}')" style="border:0;background:none;cursor:pointer;font-size:15px;color:var(--muted);" aria-label="ปิด">✕</button>
+          </div>
+          <div style="font-size:13.5px;font-weight:600;">${subjectText}</div>
+          <div style="font-size:12px;color:var(--muted);">📅 วันที่ ${item.date} • 🕒 เวลา ${item.time} น.</div>
+          <div style="display:flex;gap:8px;margin-top:4px;align-items:center;">
+            <a href="{{ url_for('exams.index') }}" class="btn pri sm" style="font-size:12px;padding:4px 10px;">ดูตารางสอบ</a>
+            ${notifyBtnHtml}
+          </div>
+        `;
+        wrap.appendChild(card);
+
+        // 2. ส่ง Browser Notification (เด้งแจ้งเตือนระดับระบบปฏิบัติการ)
+        if ('Notification' in window && Notification.permission === 'granted') {
+          const notifiedSessionKey = `cf_os_notified_${item.key}`;
+          if (!sessionStorage.getItem(notifiedSessionKey)) {
+            new Notification(`${badgeText} - ${subjectText}`, {
+              body: `สอบ ${item.kind} วันที่ ${item.date} เวลา ${item.time} น.`
+            });
+            sessionStorage.setItem(notifiedSessionKey, '1');
+          }
+        }
+      });
+    }
+
+    window._dismissExamAlert = dismissAlert;
+    window._reqExamNotify = requestExamNotifyPermission;
+
+    document.addEventListener('DOMContentLoaded', () => {
+      checkAndShowExamAlerts();
+      // ตรวจสอบซ้ำทุก 1 นาที เผื่อผู้ใช้เปิดเว็บค้างไว้ข้ามช่วง 07:00 น. เวลาไทย
+      setInterval(checkAndShowExamAlerts, 60000);
+    });
+  })();
+</script>
+
+</body>
+</html>

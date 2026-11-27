@@ -1,0 +1,234 @@
+{% extends 'base.html' %}
+{% block title %}มหาวิทยาลัยและโปรไฟล์ - สมุดเรียน{% endblock %}
+{% block content %}
+
+<div class="head">
+  <h1>🏫 มหาวิทยาลัยและโปรไฟล์</h1>
+  <p>ตั้งค่าข้อมูลมหาวิทยาลัย คณะ และสาขาสำหรับมอที่ 1 และมอที่ 2 ข้อมูลที่เพิ่มใหม่จะแชร์ตรงกันทุกบัญชีและทุกเครื่อง</p>
+</div>
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+    {% for cat, msg in messages %}
+      <div class="note {{ 'err' if cat == 'err' else 'ok' }}" role="status">{{ msg }}</div>
+    {% endfor %}
+  {% endif %}
+{% endwith %}
+
+<section class="sec" style="padding-top:10px;">
+  <div class="prf-quick-search sheet">
+    <label style="margin:0;">
+      <span>🔎 ค้นหารายชื่อมหาวิทยาลัยอย่างรวดเร็ว (ช่วยกรองตัวเลือกในฟอร์มด้านล่าง)</span>
+      <input type="search" id="uni-quick-filter" placeholder="พิมพ์ชื่อมหาวิทยาลัย เช่น มจพ., รามคำแหง, เกษตรศาสตร์, จุฬาฯ..." oninput="filterUniSelects()">
+    </label>
+  </div>
+</section>
+
+{% set p0 = profs[0] if profs and profs|length > 0 else {} %}
+{% set p1 = profs[1] if profs and profs|length > 1 else {} %}
+
+<div class="cols">
+  {% for idx, p_item in [(0, p0), (1, p1)] %}
+  <section class="sec prf-card {{ 'prf-active-slot' if slot == idx }}">
+    <div class="prf-card-top">
+      <div>
+        <span class="tag {{ 'mark' if slot == idx }}">
+          {{ '⭐ กำลังใช้งานอยู่' if slot == idx else 'มอสำรอง' }}
+        </span>
+        <h2 style="margin-top:8px;">มหาวิทยาลัยที่ {{ idx + 1 }}</h2>
+      </div>
+
+      {% if slot != idx %}
+      <form method="post" action="{{ url_for('main.switch') }}" style="margin:0;">
+        <input type="hidden" name="_t" value="{{ csrf }}">
+        <input type="hidden" name="slot" value="{{ idx }}">
+        <button type="submit" class="btn sm">สลับมาใช้ช่องนี้</button>
+      </form>
+      {% endif %}
+    </div>
+
+    <div class="prf-summary-box">
+      <div><small class="muted">มหาวิทยาลัย:</small> <b>{{ p_item.uni or 'ยังไม่ได้เลือก' }}</b></div>
+      <div><small class="muted">คณะ:</small> <b>{{ p_item.fac or '-' }}</b></div>
+      <div><small class="muted">สาขา:</small> <b>{{ p_item.maj or '-' }}</b></div>
+    </div>
+
+    <form method="post" action="{{ url_for('main.profile_save', s=idx) }}" class="fg" style="margin-top:14px;">
+      <input type="hidden" name="_t" value="{{ csrf }}">
+
+      <label class="full">
+        <span>มหาวิทยาลัย</span>
+        <select name="uni" id="uni-sel-{{ idx }}" class="prf-uni-select" onchange="toggleOtherInput(this, 'uni-other-{{ idx }}')">
+          <option value="">-- เลือกมหาวิทยาลัย --</option>
+          {% for g_name, u_list in groups %}
+            <optgroup label="{{ g_name }}">
+              {% for u_name in u_list %}
+                <option value="{{ u_name }}" {% if (p_item.uni or '') == u_name %}selected{% endif %}>{{ u_name }}</option>
+              {% endfor %}
+            </optgroup>
+          {% endfor %}
+          {% if p_item.uni and p_item.uni not in all_unis %}
+            <option value="{{ p_item.uni }}" selected>{{ p_item.uni }}</option>
+          {% endif %}
+          <option value="__o" {% if p_item.uni and p_item.uni not in all_unis %}selected{% endif %}>+ เพิ่มมหาวิทยาลัยใหม่เอง...</option>
+        </select>
+      </label>
+
+      <label class="full" id="uni-other-{{ idx }}" style="display: {{ 'grid' if (p_item.uni and p_item.uni not in all_unis) else 'none' }};">
+        <span>ระบุชื่อมหาวิทยาลัยใหม่</span>
+        <input type="text" name="uni_o" value="{{ p_item.uni if (p_item.uni and p_item.uni not in all_unis) else '' }}" placeholder="พิมพ์ชื่อมหาวิทยาลัยที่ต้องการเพิ่ม">
+      </label>
+
+      <label class="full" id="uni-grp-wrap-{{ idx }}" style="display: {{ 'grid' if (p_item.uni and p_item.uni not in all_unis) else 'none' }};">
+        <span>หมวดหมู่ของมหาวิทยาลัยที่เพิ่มใหม่</span>
+        <select name="uni_group">
+          {% for g_name, _ in groups %}
+            <option value="{{ g_name }}">{{ g_name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+
+      <label class="full">
+        <span>คณะ</span>
+        <select name="fac" id="fac-sel-{{ idx }}" onchange="onFacultyChange({{ idx }}); toggleOtherInput(this, 'fac-other-{{ idx }}')">
+          <option value="">-- เลือกคณะ --</option>
+          {% for f_name in facs %}
+            <option value="{{ f_name }}" {% if (p_item.fac or '') == f_name %}selected{% endif %}>{{ f_name }}</option>
+          {% endfor %}
+          {% if p_item.fac and p_item.fac not in facs %}
+            <option value="{{ p_item.fac }}" selected>{{ p_item.fac }}</option>
+          {% endif %}
+          <option value="__o">+ เพิ่มคณะใหม่เอง...</option>
+        </select>
+      </label>
+
+      <label class="full" id="fac-other-{{ idx }}" style="display: {{ 'grid' if (p_item.fac and p_item.fac not in facs) else 'none' }};">
+        <span>ระบุชื่อคณะใหม่</span>
+        <input type="text" name="fac_o" value="{{ p_item.fac if (p_item.fac and p_item.fac not in facs) else '' }}" placeholder="พิมพ์ชื่อคณะ เช่น คณะบริหารธุรกิจ">
+      </label>
+
+      <label class="full">
+        <span>สาขาวิชา</span>
+        <select name="maj" id="maj-sel-{{ idx }}" data-current="{{ p_item.maj or '' }}" onchange="toggleOtherInput(this, 'maj-other-{{ idx }}')">
+          <option value="">-- เลือกสาขาวิชา --</option>
+        </select>
+      </label>
+
+      <label class="full" id="maj-other-{{ idx }}" style="display: none;">
+        <span>ระบุชื่อสาขาใหม่</span>
+        <input type="text" name="maj_o" value="{{ p_item.maj or '' }}" placeholder="พิมพ์ชื่อสาขาที่ต้องการเพิ่ม">
+      </label>
+
+      <div class="full acts" style="margin-top:6px;">
+        <button type="submit" class="btn pri">บันทึกมหาวิทยาลัยที่ {{ idx + 1 }} 💜</button>
+      </div>
+    </form>
+  </section>
+  {% endfor %}
+</div>
+
+<style>
+.prf-quick-search {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 16px 20px;
+  box-shadow: var(--shadow-sm);
+}
+.prf-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 20px 22px;
+  box-shadow: var(--shadow-sm);
+}
+.prf-active-slot {
+  border-color: var(--blue);
+  box-shadow: var(--shadow-md);
+}
+.prf-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.prf-summary-box {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  border: 1px dashed var(--line);
+  display: grid;
+  gap: 4px;
+  font-size: 13.5px;
+}
+</style>
+
+<script>
+const MAJORS_BY_FAC = {{ majors|tojson }};
+
+function toggleOtherInput(sel, targetId) {
+  const box = document.getElementById(targetId);
+  if (!box || !sel) return;
+  const show = sel.value === '__o';
+  box.style.display = show ? 'grid' : 'none';
+  if (targetId.startsWith('uni-other-')) {
+    const idx = targetId.replace('uni-other-', '');
+    const grpBox = document.getElementById(`uni-grp-wrap-${idx}`);
+    if (grpBox) grpBox.style.display = show ? 'grid' : 'none';
+  }
+}
+
+function onFacultyChange(idx) {
+  const facSel = document.getElementById(`fac-sel-${idx}`);
+  const majSel = document.getElementById(`maj-sel-${idx}`);
+  const majOther = document.getElementById(`maj-other-${idx}`);
+  if (!facSel || !majSel) return;
+
+  const facVal = facSel.value;
+  const savedMaj = majSel.getAttribute('data-current') || '';
+  const list = (facVal && facVal !== '__o' && MAJORS_BY_FAC[facVal]) ? MAJORS_BY_FAC[facVal] : [];
+
+  let html = '<option value="">-- เลือกสาขาวิชา --</option>';
+  const seen = new Set();
+  for (const m of list) {
+    if (!seen.has(m)) {
+      seen.add(m);
+      const selAttr = (savedMaj === m) ? 'selected' : '';
+      html += `<option value="${m}" ${selAttr}>${m}</option>`;
+    }
+  }
+  const isCustomMaj = savedMaj && !seen.has(savedMaj) && facVal !== '';
+  if (isCustomMaj) {
+    html += `<option value="${savedMaj}" selected>${savedMaj}</option>`;
+  }
+  html += `<option value="__o" ${isCustomMaj ? 'selected' : ''}>+ เพิ่มสาขาใหม่เอง...</option>`;
+  majSel.innerHTML = html;
+
+  if (majOther) {
+    majOther.style.display = (majSel.value === '__o') ? 'grid' : 'none';
+  }
+}
+
+function filterUniSelects() {
+  const q = (document.getElementById('uni-quick-filter')?.value || '').trim().toLowerCase();
+  document.querySelectorAll('.prf-uni-select').forEach((sel) => {
+    sel.querySelectorAll('optgroup').forEach((grp) => {
+      let anyVisible = false;
+      grp.querySelectorAll('option').forEach((opt) => {
+        if (opt.value === '__o' || opt.value === '') return;
+        const match = !q || opt.textContent.toLowerCase().includes(q);
+        opt.hidden = !match;
+        if (match) anyVisible = true;
+      });
+      grp.hidden = !anyVisible;
+    });
+  });
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  onFacultyChange(0);
+  onFacultyChange(1);
+});
+</script>
+{% endblock %}
